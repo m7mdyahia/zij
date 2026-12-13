@@ -201,11 +201,10 @@ Project Zij builds on public astronomical data products, international standards
 
 ## License
 
-Unless otherwise noted above for third-party data, research papers, and specifications, **Project Zij's source code** is dual-licensed under either:
+Unless otherwise noted above for third-party data, research papers, and specifications, **Project Zij's source code and original documentation** are licensed under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** license ([LICENSE](LICENSE)).
 
-- **MIT License** ([LICENSE-MIT](LICENSE-MIT))
-- **Apache License, Version 2.0** ([LICENSE-APACHE](LICENSE-APACHE))
+[![License: CC BY 4.0](https://img.shields.io/badge/License-CC_BY_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by/4.0/)
 
-at your option, matching `workspace.package.license = "MIT OR Apache-2.0"` in [Cargo.toml](Cargo.toml).
+You are free to share and adapt the code for any purpose, even commercially, provided you give appropriate credit to **Project Zij**, provide a link to the license, and indicate if changes were made. See [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/) for the full legal text.
 
 > *Note: External datasets (NASA JPL, IERS, Natural Earth), linked scientific papers, and third-party open-source dependencies (Rust crates / npm packages) are governed by their own respective licenses and copyright notices.*
