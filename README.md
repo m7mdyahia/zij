@@ -1,6 +1,34 @@
 # Project Zij (`زيج`)
 
-**Zij (`زيج`)** — named after the classical Islamic astronomical handbooks — is a modern, cross-platform fundamental astronomy and Islamic astronomical calculation engine written in **pure Rust** (`zij-core`), paired with a **Tauri v2 + React/TypeScript** desktop application (`apps/desktop`) featuring explainable calculation traces and bilingual **English (LTR) / Arabic (RTL)** support.
+**Zij (`زيج`)** — named after the classical Islamic astronomical handbooks — is a modern, cross-platform fundamental astronomy and Islamic astronomical calculation engine written in **pure Rust** (`zij-core`), paired with a **Tauri v2 + React/TypeScript** desktop application (`apps/desktop`) featuring explainable calculation traces, live geometric diagrams, and bilingual **English (LTR) / Arabic (RTL)** support.
+
+> **Download Windows Installer:** Grab the latest Windows `.exe` / `.msi` installer from [GitHub Releases](https://github.com/m7mdyahia/zij/releases).
+
+<p align="center">
+  <img src="docs/media/zij-demo.gif" alt="Project Zij Desktop App Walkthrough" width="900" />
+</p>
+
+---
+
+## Screenshots
+
+| Crescent (*Hilal*) 1° World Map & Live Crosshair | Live Criterion Breakdown & Geometric Diagrams |
+| :---: | :---: |
+| ![Crescent Visibility World Map](docs/media/03-hilal-map.png) | ![Live Odeh Criterion Breakdown & Geometry](docs/media/04-hilal-explainer.png) |
+
+| Ephemeris Dashboard & NASA Verification | Islamic Prayer Times (*Salat*) |
+| :---: | :---: |
+| ![Ephemeris Dashboard](docs/media/01-dashboard.png) | ![Prayer Times](docs/media/02-salat.png) |
+
+| Interactive 3D Sun-Path & Celestial Dome | Solar/Lunar Eclipses & Telescope Pointing |
+| :---: | :---: |
+| ![3D Sun Path Simulator](docs/media/05-sunpath-3d.png) | ![Eclipses & Telescope Crescent Pointing](docs/media/06-eclipse-telescope.png) |
+
+### Full Arabic (RTL) & Explainable Astronomy Glossary (with Direct PDF Papers)
+
+<p align="center">
+  <img src="docs/media/07-arabic-rtl.png" alt="Arabic RTL Interface & Explainable Astronomy Glossary" width="900" />
+</p>
 
 ---
 
