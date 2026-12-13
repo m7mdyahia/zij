@@ -1,0 +1,61 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish-tauri:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: apps/desktop/package-lock.json
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            . -> target
+            apps/desktop/src-tauri -> apps/desktop/src-tauri/target
+
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm ci
+
+      - name: Build & publish Windows installer to GitHub Release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: 'Zij ${{ github.ref_name }} (Windows)'
+          releaseBody: |
+            ## Zij (`زيج`) — Fundamental Islamic Astronomy (${{ github.ref_name }})
+
+            Download the Windows installer (`Zij_*_x64-setup.exe` or `Zij_*_x64_en-US.msi`) below and run it to install **Zij** on Windows 10/11 (x64).
+
+            ### Highlights
+            - Pure-Rust fundamental astronomy engine (`zij-core`) with NASA JPL DE440s/DE421 SPK & IERS Bulletin A support
+            - Live NASA JPL Horizons verification
+            - High-resolution 1° (`360×120`) parallel Crescent (*Hilal*) World Map with Natural Earth coastlines, interactive crosshair & click-to-inspect
+            - Live Explainable Criterion Breakdown & Geometric Diagrams (Odeh, Yallop, SAAO, MABIMS, Umm al-Qura)
+            - Prayer Times (*Salat*), Qiblah, Eclipses, Telescope Crescent Pointing, and Interactive 3D Sun Path
+            - Bilingual English (LTR) & Arabic (RTL) with Explainable Astronomy Glossary & direct PDF links
+          releaseDraft: false
+          prerelease: false

@@ -3,12 +3,20 @@ import {
   Clock,
   Globe,
   Moon,
+  Sun,
   Settings,
   Telescope,
   Languages,
+  LocateFixed,
+  Loader2,
   MapPin,
 } from 'lucide-react';
-import type { Locale, NavSection, ObserverConfig } from '../types/zij';
+import type {
+  Locale,
+  NavSection,
+  ObserverConfig,
+  SystemLocationResponse,
+} from '../types/zij';
 import { STRINGS } from '../i18n/strings';
 import { Num } from './Num';
 
@@ -19,6 +27,11 @@ interface SidebarProps {
   onToggleLocale: () => void;
   observer: ObserverConfig;
   isLiveRust: boolean;
+  locating: boolean;
+  locationMeta: SystemLocationResponse | null;
+  locationError: string | null;
+  onDetectLocation: () => void;
+  onOpenLocationSettings: () => void;
 }
 
 const NAV_ITEMS: { id: NavSection; icon: typeof Clock; live?: boolean }[] = [
@@ -26,6 +39,7 @@ const NAV_ITEMS: { id: NavSection; icon: typeof Clock; live?: boolean }[] = [
   { id: 'salat', icon: Clock, live: true },
   { id: 'hilal', icon: Moon, live: true },
   { id: 'qiblah', icon: Compass, live: true },
+  { id: 'sun_path_3d', icon: Sun, live: true },
   { id: 'eclipse_telescope', icon: Telescope, live: true },
   { id: 'settings', icon: Settings, live: true },
 ];
@@ -37,6 +51,11 @@ export function Sidebar({
   onToggleLocale,
   observer,
   isLiveRust,
+  locating,
+  locationMeta,
+  locationError,
+  onDetectLocation,
+  onOpenLocationSettings,
 }: SidebarProps) {
   const t = STRINGS[locale];
 
@@ -92,17 +111,57 @@ export function Sidebar({
 
       {/* Footer: Observer Summary & Language Toggle */}
       <div className="p-3.5 border-t border-slate-800/60 space-y-2.5">
-        <div className="px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-800/80">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
-            <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span className="truncate">{observer.name}</span>
+        <div className="px-3 py-2.5 rounded-xl bg-slate-900/80 border border-slate-800/80 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-200 min-w-0">
+              <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="truncate">{observer.name}</span>
+            </div>
+            <button
+              onClick={onDetectLocation}
+              disabled={locating}
+              className="p-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+              title={
+                locale === 'en'
+                  ? 'Use Windows accurate location'
+                  : 'استخدام الموقع الدقيق من ويندوز'
+              }
+            >
+              {locating ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LocateFixed className="w-3.5 h-3.5" />
+              )}
+            </button>
           </div>
-          <div className="mt-1 text-[11px] text-slate-400">
+          <div className="text-[11px] text-slate-400">
             <Num>
-              {observer.latitudeDeg.toFixed(4)}°N, {observer.longitudeDeg.toFixed(4)}°E ·{' '}
+              {Math.abs(observer.latitudeDeg).toFixed(4)}°{observer.latitudeDeg >= 0 ? 'N' : 'S'},{' '}
+              {Math.abs(observer.longitudeDeg).toFixed(4)}°{observer.longitudeDeg >= 0 ? 'E' : 'W'} ·{' '}
               {observer.elevationM} m
             </Num>
           </div>
+          {locationMeta && (
+            <div className="text-[10px] text-emerald-300/90 flex items-center justify-between">
+              <span>{locationMeta.source}</span>
+              <Num>±{locationMeta.accuracyM} m</Num>
+            </div>
+          )}
+          {locationError && (
+            <div className="text-[10px] text-amber-300 leading-snug space-y-1 pt-0.5">
+              <div className="line-clamp-2">
+                {locationError.replace('LOCATION_DENIED: ', '')}
+              </div>
+              {locationError.includes('LOCATION_DENIED') && isLiveRust && (
+                <button
+                  onClick={onOpenLocationSettings}
+                  className="underline text-amber-200 hover:text-amber-100 cursor-pointer"
+                >
+                  {locale === 'en' ? 'Open Windows Location Settings' : 'فتح إعدادات الموقع في ويندوز'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between gap-2">

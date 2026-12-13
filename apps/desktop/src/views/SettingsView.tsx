@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { CheckCircle2, CloudDownload, Database, RefreshCw } from 'lucide-react';
+import {
+  CheckCircle2,
+  CloudDownload,
+  Database,
+  ExternalLink,
+  Loader2,
+  LocateFixed,
+  RefreshCw,
+} from 'lucide-react';
 import type {
   CityShiftMode,
   DataStatusResponse,
@@ -8,6 +16,7 @@ import type {
   DownloadProgressEvent,
   Locale,
   ObserverConfig,
+  SystemLocationResponse,
 } from '../types/zij';
 import { downloadDataset, fetchDataStatus, isTauriRuntime } from '../services/zijBridge';
 import { ExplainTerm } from '../components/ExplainTerm';
@@ -17,6 +26,11 @@ interface SettingsViewProps {
   locale: Locale;
   observer: ObserverConfig;
   onChangeObserver: (next: ObserverConfig) => void;
+  locating: boolean;
+  locationMeta: SystemLocationResponse | null;
+  locationError: string | null;
+  onDetectLocation: () => void;
+  onOpenLocationSettings: () => void;
 }
 
 function fmtSize(bytes: number | null): string {
@@ -29,7 +43,16 @@ function fmtDate(unixSec: number | null): string {
   return new Date(unixSec * 1000).toISOString().slice(0, 10);
 }
 
-export function SettingsView({ locale, observer, onChangeObserver }: SettingsViewProps) {
+export function SettingsView({
+  locale,
+  observer,
+  onChangeObserver,
+  locating,
+  locationMeta,
+  locationError,
+  onDetectLocation,
+  onOpenLocationSettings,
+}: SettingsViewProps) {
   const [dataStatus, setDataStatus] = useState<DataStatusResponse | null>(null);
   const [busyKind, setBusyKind] = useState<'de440s' | 'iers_finals' | null>(null);
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null);
@@ -225,9 +248,60 @@ export function SettingsView({ locale, observer, onChangeObserver }: SettingsVie
 
       {/* Location */}
       <section className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-4">
-        <h3 className="text-sm font-semibold text-amber-300">
-          <ExplainTerm id="wgs84" locale={locale}>Observer Location (WGS84)</ExplainTerm>
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-semibold text-amber-300">
+            <ExplainTerm id="wgs84" locale={locale}>Observer Location (WGS84)</ExplainTerm>
+          </h3>
+          <div className="flex items-center gap-2">
+            {locationMeta && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                <CheckCircle2 className="w-3 h-3" />
+                <span>{locationMeta.source}</span>
+                <span>·</span>
+                <Num>±{locationMeta.accuracyM} m</Num>
+              </span>
+            )}
+            <button
+              onClick={onDetectLocation}
+              disabled={locating}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/35 text-amber-200 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {locating ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LocateFixed className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {locating
+                  ? locale === 'en'
+                    ? 'Requesting Windows Location...'
+                    : 'جارٍ طلب الموقع من ويندوز...'
+                  : locale === 'en'
+                    ? 'Use Accurate Windows Location'
+                    : 'استخدام الموقع الدقيق من ويندوز'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {locationError && (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex flex-wrap items-center justify-between gap-2">
+            <span>{locationError.replace('LOCATION_DENIED: ', '')}</span>
+            {locationError.includes('LOCATION_DENIED') && isTauriRuntime() && (
+              <button
+                onClick={onOpenLocationSettings}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 font-medium cursor-pointer"
+              >
+                <ExternalLink className="w-3 h-3" />
+                <span>
+                  {locale === 'en'
+                    ? 'Open Windows Location Settings'
+                    : 'فتح إعدادات الموقع في ويندوز'}
+                </span>
+              </button>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
           <label className="space-y-1">
             <span className="text-xs text-slate-400">Location Name</span>

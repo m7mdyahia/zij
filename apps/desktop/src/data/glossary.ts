@@ -42,11 +42,20 @@ export type GlossaryId =
   | 'crescent_width'
   | 'odeh_criterion'
   | 'yallop_criterion'
+  | 'saao_criterion'
+  | 'mabims_criterion'
+  | 'umm_al_qura_criterion'
   | 'qiblah_bearing'
   | 'qiblah_time'
   | 'besselian_elements'
   | 'j2000_jnow'
-  | 'bright_limb';
+  | 'bright_limb'
+  | 'analemma'
+  | 'solstice'
+  | 'equinox'
+  | 'stereographic_projection'
+  | 'gnomon'
+  | 'equation_of_time';
 
 export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
   jd_utc: {
@@ -165,7 +174,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: 'cos(ψ) = sin(δ☉)sin(δ☾) + cos(δ☉)cos(δ☾)cos(α☉ − α☾)',
       sources: [
         { label: 'Wikipedia: Elongation (Astronomy)', url: 'https://en.wikipedia.org/wiki/Elongation_(astronomy)', kind: 'wikipedia' },
-        { label: 'Odeh (2004): New Criterion for Lunar Crescent Visibility', url: 'https://ui.adsabs.harvard.edu/abs/2004ExA....18...39O', kind: 'paper' },
+        { label: 'Odeh (2004): New Criterion for Lunar Crescent Visibility', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'Fatoohi, Stephenson & Al-Dargazelli (1998): The Danjon Limit', url: 'https://astronomycenter.net/pdf/danjon_1998.pdf', kind: 'paper' },
       ],
     },
     ar: {
@@ -176,7 +186,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: 'cos(ψ) = sin(δ☉)sin(δ☾) + cos(δ☉)cos(δ☾)cos(α☉ − α☾)',
       sources: [
         { label: 'ويكيبيديا: استطالة (فلك)', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D8%B3%D8%AA%D8%B7%D8%A7%D9%84%D8%A9_(%D9%81%D9%84%D9%83)', kind: 'wikipedia' },
-        { label: 'دراسة محمد عودة (2004) لمعيار رؤية الهلال', url: 'https://ui.adsabs.harvard.edu/abs/2004ExA....18...39O', kind: 'paper' },
+        { label: 'دراسة محمد عودة: معيار جديد لرؤية الهلال', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'فتوحي وستيفنسون (1998): حد دانجون لرؤية الهلال', url: 'https://astronomycenter.net/pdf/danjon_1998.pdf', kind: 'paper' },
       ],
     },
   },
@@ -342,6 +353,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: 'h_apparent = h_geometric + R(h, P, T)',
       sources: [
         { label: 'Wikipedia: Atmospheric Refraction', url: 'https://en.wikipedia.org/wiki/Atmospheric_refraction', kind: 'wikipedia' },
+        { label: 'Saifee (2016): Accuracy of Sunrise & Sunset Timings', url: 'https://astronomycenter.net/pdf/saifee_2106.pdf', kind: 'paper' },
         { label: 'Ibn al-Haytham — Kitab al-Manazir (Optics & Refraction)', url: 'https://en.wikipedia.org/wiki/Ibn_al-Haytham', kind: 'classical' },
       ],
     },
@@ -353,6 +365,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: 'h_apparent = h_geometric + R(h, P, T)',
       sources: [
         { label: 'ويكيبيديا: انكسار جوي', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D9%86%D9%83%D8%B3%D8%A7%D8%B1_%D8%AC%D9%88%D9%8A', kind: 'wikipedia' },
+        { label: 'أكبر سيفي (2016): مدى دقة حساب الشروق والغروب', url: 'https://astronomycenter.net/pdf/saifee_2106.pdf', kind: 'paper' },
         { label: 'ابن الهيثم — كتاب المناظر', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D8%A8%D9%86_%D8%A7%D9%84%D9%87%D9%8A%D8%AB%D9%85', kind: 'classical' },
       ],
     },
@@ -367,7 +380,9 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'Large metropolitan areas can span 15–50 km east to west, causing sunrise and sunset to differ by 1–3 minutes across the city. To keep a single unified timetable safe for all residents, morning prayers (Fajr & Shurooq) are evaluated at the eastern edge while Dhuhr, Asr, Maghrib, and Isha are evaluated at the western edge.',
       formula: 'Δλ = ± D_km / (2 · R⊕ · cos φ)',
       sources: [
-        { label: 'Accurate Times Documentation (Mohammad Odeh / IAC)', url: 'https://astronomycenter.net/accut.html', kind: 'paper' },
+        { label: 'Odeh (2010): Astronomical & Juristic Problems in Prayer Times', url: 'https://astronomycenter.net/pdf/Salat_Problems_2010.pdf', kind: 'paper' },
+        { label: 'Odeh (2012): Ensuring Accuracy of Salat Times in Calendars', url: 'https://astronomycenter.net/pdf/2012_Salat_Observation.pdf', kind: 'paper' },
+        { label: 'Accurate Times Documentation (IAC)', url: 'https://astronomycenter.net/accut.html', kind: 'standard' },
       ],
     },
     ar: {
@@ -377,7 +392,9 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'تمتد المدن الكبرى أحياناً لعشرات الكيلومترات شرقاً وغرباً مما يسبب فرقاً قدره دقيقة إلى ثلاث دقائق في الشروق والغروب بين أطرافها. ولإخراج تقويم موحد وآمن لجميع سكان المدينة، يُحسب الفجر والشروق عند الطرف الشرقي ويُحسب الظهر والعصر والمغرب والعشاء عند الطرف الغربي.',
       formula: 'Δλ = ± D_km / (2 · R⊕ · cos φ)',
       sources: [
-        { label: 'توثيق برنامج المواقيت الدقيقة (مركز الفلك الدولي)', url: 'https://astronomycenter.net/accut.html', kind: 'paper' },
+        { label: 'عودة (2010): إشكاليات فلكية وفقهية حول مواقيت الصلاة', url: 'https://astronomycenter.net/pdf/Salat_Problems_2010.pdf', kind: 'paper' },
+        { label: 'عودة (2012): كيفية التحقق من صحة مواقيت الصلاة في التقاويم', url: 'https://astronomycenter.net/pdf/2012_Salat_Observation.pdf', kind: 'paper' },
+        { label: 'توثيق برنامج المواقيت الدقيقة (مركز الفلك الدولي)', url: 'https://astronomycenter.net/accut.html', kind: 'standard' },
       ],
     },
   },
@@ -391,6 +408,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'Fajr begins at true dawn (al-Fajr al-Sadiq) when the Sun reaches a specific depression angle below the eastern horizon (commonly 18°–19.5°), and Isha begins when evening twilight disappears (commonly 15°–18°). Different Islamic authorities adopt slightly different angles based on local sky-brightness studies and juristic tradition.',
       formula: 'h☉ = −α_Fajr (morning), h☉ = −α_Isha (evening)',
       sources: [
+        { label: 'Yallop (1996): Sunrise, Sunset & Twilight Illumination', url: 'https://astronomycenter.net/pdf/yallop_1996.pdf', kind: 'paper' },
+        { label: 'Odeh (2010): Astronomical & Juristic Problems in Prayer Times', url: 'https://astronomycenter.net/pdf/Salat_Problems_2010.pdf', kind: 'paper' },
         { label: 'Wikipedia: Salah Times', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
         { label: 'Al-Biruni — On Twilight Depression (~18°)', url: 'https://en.wikipedia.org/wiki/Al-Biruni', kind: 'classical' },
       ],
@@ -402,6 +421,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'يدخل وقت الفجر الصادق عندما تصل الشمس إلى زاوية انخفاض محددة تحت الأفق الشرقي (غالباً بين 18° و19.5°)، ويدخل العشاء بغياب الشفق الأحمر أو الأبيض (غالباً بين 15° و18°). وتختلف الهيئات الشرعية والفلكية قليلاً في الزاوية المعتمدة تبعاً للرصد المحلي والمذهب.',
       formula: 'h☉ = −α_Fajr (morning), h☉ = −α_Isha (evening)',
       sources: [
+        { label: 'الأندلسي الفاسي (1975): مقدار انحطاط الشمس للفجر والشفق', url: 'https://astronomycenter.net/pdf/fajer.pdf', kind: 'paper' },
+        { label: 'عودة (2010): إشكاليات فلكية وفقهية حول مواقيت الصلاة', url: 'https://astronomycenter.net/pdf/Salat_Problems_2010.pdf', kind: 'paper' },
         { label: 'ويكيبيديا: مواقيت الصلاة', url: 'https://ar.wikipedia.org/wiki/%D9%85%D9%88%D8%A7%D9%82%D9%8A%D8%AA_%D8%A7%D9%84%D8%B5%D9%84%D8%A7%D8%A9', kind: 'wikipedia' },
         { label: 'البيروني — تقدير زاوية الفجر (18°)', url: 'https://ar.wikipedia.org/wiki/%D8%A3%D8%A8%D9%88_%D8%A7%D9%84%D8%B1%D9%8A%D8%AD%D8%A7%D9%86_%D8%A7%D9%84%D8%A8%D9%8A%D8%B1%D9%88%D9%86%D9%8A', kind: 'classical' },
       ],
@@ -417,6 +438,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'Asr begins when the shadow of a vertical gnomon equals its noon shadow plus either once its length (Shafi’i, Maliki, Hanbali — Standard) or twice its length (Hanafi). Geometrically this defines the exact solar altitude from the noon zenith distance |φ − δ|.',
       formula: 'h_Asr = arccot(k + tan|φ − δ|), k ∈ {1, 2}',
       sources: [
+        { label: 'Özlem (2016): Impact of Atmospheric Refraction on Asr Time', url: 'https://astronomycenter.net/pdf/ozlem_2016.pdf', kind: 'paper' },
+        { label: 'Mohamoud (2017): Tracing the Shadow — Spherical Trigonometry', url: 'https://astronomycenter.net/pdf/mohamoud_2017.pdf', kind: 'paper' },
         { label: 'Wikipedia: Asr Prayer', url: 'https://en.wikipedia.org/wiki/Asr_prayer', kind: 'wikipedia' },
         { label: 'Ibn al-Shatir — Al-Zij al-Jadid (Timekeeping)', url: 'https://en.wikipedia.org/wiki/Ibn_al-Shatir', kind: 'classical' },
       ],
@@ -428,6 +451,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'يدخل وقت العصر عندما يصبح طول ظل الشاخص مساوياً لظل الزوال مضافاً إليه مثل طوله (جمهور الفقهاء: الشافعية والمالكية والحنابلة) أو مثلي طوله (المذهب الحنفي). وتُحسب منه زاوية ارتفاع الشمس الدقيقة بدلالة خط العرض وميل الشمس.',
       formula: 'h_Asr = arccot(k + tan|φ − δ|), k ∈ {1, 2}',
       sources: [
+        { label: 'بلفقيه (2007): دخول وقت صلاة العصر من التقريب إلى التحقيق', url: 'https://astronomycenter.net/pdf/balfaqeh_2007.pdf', kind: 'paper' },
+        { label: 'خانجي (2006): أول وقت صلاة العصر — نقد ومعيار بديل', url: 'https://astronomycenter.net/pdf/khanji_2006.pdf', kind: 'paper' },
         { label: 'ويكيبيديا: صلاة العصر', url: 'https://ar.wikipedia.org/wiki/%D8%B5%D9%84%D8%A7%D8%A9_%D8%A7%D9%84%D8%B9%D8%B5%D8%B1', kind: 'wikipedia' },
         { label: 'ابن الشاطر — الزيج الجديد وعلم الميقات', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D8%A8%D9%86_%D8%A7%D9%84%D8%B4%D8%A7%D8%B7%D8%B1', kind: 'classical' },
       ],
@@ -443,8 +468,9 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'During summer at latitudes above ~48°, the Sun never dips 18° below the horizon, causing astronomical twilight (Fajr and Isha) to merge continuously. Juristic councils provide estimation methods such as Nearest Latitude (MWL 2009), Middle of the Night, One-Seventh of the Night, or Angle-Based proportioning.',
       formula: 'Applicable when min(h☉) > −α_Fajr / −α_Isha',
       sources: [
+        { label: 'Odeh (2009): Estimating Fajr & Isha (Lat 48.6°–66.6°)', url: 'https://astronomycenter.net/pdf/2009_High_Latitude.pdf', kind: 'paper' },
+        { label: 'Tarabishy (2014): Salat / Fasting Time in Northern Regions', url: 'https://astronomycenter.net/pdf/tarabishyshigh_2014.pdf', kind: 'paper' },
         { label: 'Wikipedia: Salah Times (High Latitudes)', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
-        { label: 'ICOP / MWL 2009 High-Latitude Paper', url: 'https://astronomycenter.net/paper.html', kind: 'paper' },
       ],
     },
     ar: {
@@ -454,8 +480,9 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'في فصل الصيف عند خطوط العرض التي تتجاوز 48° تقريباً، لا تنخفض الشمس بمقدار 18° تحت الأفق فتندمج علامتا العشاء والفجر. وتعتمد المجامع الفقهية طرق تقدير مثل أقرب خط عرض معتدل (رابطة العالم الإسلامي 2009) أو منتصف الليل أو سُبع الليل أو النسبة الزاوية.',
       formula: 'min(h☉) > −α_Fajr / −α_Isha',
       sources: [
+        { label: 'عودة (2009): تقدير الفجر والعشاء بين خطي عرض 48.6° و66.6°', url: 'https://astronomycenter.net/pdf/2009_High_Latitude.pdf', kind: 'paper' },
+        { label: 'خانجي (2010): مواقيت العبادات في خطوط العرض الكبيرة', url: 'https://astronomycenter.net/pdf/khanji_2010.pdf', kind: 'paper' },
         { label: 'ويكيبيديا: مواقيت الصلاة', url: 'https://ar.wikipedia.org/wiki/%D9%85%D9%88%D8%A7%D9%82%D9%8A%D8%AA_%D8%A7%D9%84%D8%B5%D9%84%D8%A7%D8%A9', kind: 'wikipedia' },
-        { label: 'ورقة مركز الفلك الدولي (مواقيت المناطق العليا 2009)', url: 'https://astronomycenter.net/paper.html', kind: 'paper' },
       ],
     },
   },
@@ -469,8 +496,9 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'ARCV is the difference in altitude between the center of the Moon and the center of the Sun at the time of observation (typically sunset or Best Time). Higher ARCV lifts the thin lunar crescent above the bright horizon glow, strongly improving visibility.',
       formula: 'ARCV = h☾ − h☉',
       sources: [
-        { label: 'Odeh (2004): New Criterion for Lunar Crescent Visibility', url: 'https://ui.adsabs.harvard.edu/abs/2004ExA....18...39O', kind: 'paper' },
-        { label: 'Yallop (1997): NAO Technical Note 69', url: 'https://astro.ukho.gov.uk/data/tn/naotn69.pdf', kind: 'paper' },
+        { label: 'Odeh (2004): New Criterion for Lunar Crescent Visibility', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'Yallop (1997): Predicting First Sighting of New Crescent', url: 'https://astronomycenter.net/pdf/yallop_1997.pdf', kind: 'paper' },
+        { label: 'Caldwell & Laney (2001): First Visibility of Lunar Crescent (SAAO)', url: 'https://astronomycenter.net/pdf/saao_2001.pdf', kind: 'paper' },
       ],
     },
     ar: {
@@ -480,8 +508,9 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'يمثل قوس الرؤية الفرق بين ارتفاع مركز القمر وارتفاع مركز الشمس عند وقت الرصد (عادةً عند الغروب أو أفضل وقت للرصد). كلما زاد قوس الرؤية ارتفع الهلال فوق وهج الأفق الساطع فازدادت فرص رؤيته.',
       formula: 'ARCV = h☾ − h☉',
       sources: [
-        { label: 'دراسة محمد عودة (2004) لمعيار رؤية الهلال', url: 'https://ui.adsabs.harvard.edu/abs/2004ExA....18...39O', kind: 'paper' },
-        { label: 'مذكرة يالوب NAO TN 69 (1997)', url: 'https://astro.ukho.gov.uk/data/tn/naotn69.pdf', kind: 'paper' },
+        { label: 'دراسة محمد عودة: معيار جديد لرؤية الهلال', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'مذكرة برنارد يالوب (1997) للتنبؤ برؤية الهلال', url: 'https://astronomycenter.net/pdf/yallop_1997.pdf', kind: 'paper' },
+        { label: 'كالدويل ولاني (2001): معيار مرصد جنوب أفريقيا (SAAO)', url: 'https://astronomycenter.net/pdf/saao_2001.pdf', kind: 'paper' },
       ],
     },
   },
@@ -495,7 +524,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'DAZ is the absolute difference in azimuth between the Sun and the Moon along the horizon. Together with ARCV, it forms the right spherical triangle yielding the Arc of Light (ARCL / elongation).',
       formula: 'DAZ = |A☾ − A☉|',
       sources: [
-        { label: 'Yallop (1997): NAO Technical Note 69', url: 'https://astro.ukho.gov.uk/data/tn/naotn69.pdf', kind: 'paper' },
+        { label: 'Yallop (1997): Predicting First Sighting of New Crescent', url: 'https://astronomycenter.net/pdf/yallop_1997.pdf', kind: 'paper' },
+        { label: 'Caldwell & Laney (2001): SAAO Crescent Visibility', url: 'https://astronomycenter.net/pdf/saao_2001.pdf', kind: 'paper' },
       ],
     },
     ar: {
@@ -505,7 +535,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'يمثل فرق السمت القيمة المطلقة للفرق بين زاوية سمت القمر وسمت الشمس على دائرة الأفق. ويشكل مع قوس الرؤية (ARCV) المثلث الكروي الذي يحدد الاستطالة (قوس النور ARCL).',
       formula: 'DAZ = |A☾ − A☉|',
       sources: [
-        { label: 'مذكرة يالوب NAO TN 69 (1997)', url: 'https://astro.ukho.gov.uk/data/tn/naotn69.pdf', kind: 'paper' },
+        { label: 'مذكرة برنارد يالوب (1997) للتنبؤ برؤية الهلال', url: 'https://astronomycenter.net/pdf/yallop_1997.pdf', kind: 'paper' },
+        { label: 'كالدويل ولاني (2001): معيار مرصد جنوب أفريقيا (SAAO)', url: 'https://astronomycenter.net/pdf/saao_2001.pdf', kind: 'paper' },
       ],
     },
   },
@@ -519,7 +550,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'Crescent width W is the angular thickness (in arcminutes) of the widest part of the Moon’s illuminated crescent as seen from the observer’s surface location. Both Odeh (2004) and Yallop (1997) criteria use W alongside ARCV to model human visual contrast thresholds.',
       formula: 'W = SD_topo · (1 − cos ψ)  [arcmin]',
       sources: [
-        { label: 'Odeh (2004): Experimental Astronomy 18, 39–64', url: 'https://ui.adsabs.harvard.edu/abs/2004ExA....18...39O', kind: 'paper' },
+        { label: 'Odeh (2004): New Criterion for Lunar Crescent Visibility', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'Sultan (2005): Explaining & Calculating Crescent Length', url: 'https://astronomycenter.net/pdf/sultan_2005.pdf', kind: 'paper' },
       ],
     },
     ar: {
@@ -529,7 +561,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'سمك الهلال W هو العرض الزاوي (بالدقائق القوسية) لأوسع جزء مضاء في الهلال كما يراه الراصد من سطح الأرض. ويُعد مع قوس الرؤية (ARCV) المتغيرين الأساسيين في معياري عودة (2004) ويالوب (1997) لتقدير عتبة تباين العين البشرية.',
       formula: 'W = SD_topo · (1 − cos ψ)  [arcmin]',
       sources: [
-        { label: 'دراسة محمد عودة (2004)', url: 'https://ui.adsabs.harvard.edu/abs/2004ExA....18...39O', kind: 'paper' },
+        { label: 'دراسة محمد عودة: معيار جديد لرؤية الهلال', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'عبد الحق سلطان (2005): شرح وحساب طول الهلال القمري', url: 'https://astronomycenter.net/pdf/sultan_2005.pdf', kind: 'paper' },
       ],
     },
   },
@@ -543,7 +576,9 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'Developed by Mohammad Odeh (IAC) from 737 historical and modern crescent sightings, the Odeh criterion computes a V-value at Best Time (Sunset + 4/9 Lag) from topocentric ARCV and crescent width W. Zones: V ≥ 5.65 (easily naked eye), 2.0 ≤ V < 5.65 (optical aid / possible naked eye), −0.97 ≤ V < 2.0 (optical aid only), V < −0.97 (not visible).',
       formula: 'V = ARCV − (−0.1018 W³ + 0.7319 W² − 6.3226 W + 7.1651)',
       sources: [
-        { label: 'Odeh (2004): New Criterion for Lunar Crescent Visibility', url: 'https://ui.adsabs.harvard.edu/abs/2004ExA....18...39O', kind: 'paper' },
+        { label: 'Odeh (2004/2006): New Criterion for Lunar Crescent Visibility', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'Sultan (2006): "Best Time" for First Visibility of Crescent', url: 'https://astronomycenter.net/pdf/sultan_2006.pdf', kind: 'paper' },
+        { label: 'NASA ADS Record (Exp. Astron. 18, 39–64)', url: 'https://ui.adsabs.harvard.edu/abs/2004ExA....18...39O', kind: 'standard' },
       ],
     },
     ar: {
@@ -553,7 +588,9 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'طوره محمد عودة (مركز الفلك الدولي) استناداً إلى 737 رصداً تاريخياً وحديثاً للهلال، ويحسب قيمة V عند أفضل وقت للرصد بدلالة قوس الرؤية السطحي وسمك الهلال W: إذا كانت V ≥ 5.65 يُرى بسهولة بالعين المجردة، وبين 2.0 و5.65 ممكن بالعين وبالتلسكوب، وبين −0.97 و2.0 بالتلسكوب فقط، وأقل من −0.97 مستحيل الرؤية.',
       formula: 'V = ARCV − (−0.1018 W³ + 0.7319 W² − 6.3226 W + 7.1651)',
       sources: [
-        { label: 'الورقة العلمية لمعيار عودة (2004)', url: 'https://ui.adsabs.harvard.edu/abs/2004ExA....18...39O', kind: 'paper' },
+        { label: 'الورقة العلمية لمعيار عودة (النص الكامل)', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'عودة (2004): الهلال بين الحسابات الفلكية والرؤية', url: 'https://astronomycenter.net/pdf/2004_crescent.pdf', kind: 'paper' },
+        { label: 'سلطان (2006): أفضل وقت لأول رؤية للهلال القمري', url: 'https://astronomycenter.net/pdf/sultan_2006.pdf', kind: 'paper' },
       ],
     },
   },
@@ -567,7 +604,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'Published by Dr. Bernard Yallop of HM Nautical Almanac Office (NAO Technical Note 69), this criterion classifies lunar crescent visibility into zones A through F using the q-parameter evaluated at Best Time from topocentric ARCV and crescent width W.',
       formula: 'q = [ARCV − (11.8371 − 6.3226 W + 0.7319 W² − 0.1018 W³)] / 10',
       sources: [
-        { label: 'Yallop (1997): NAO Technical Note 69', url: 'https://astro.ukho.gov.uk/data/tn/naotn69.pdf', kind: 'paper' },
+        { label: 'Yallop (1997): Predicting First Sighting of New Crescent (IAC)', url: 'https://astronomycenter.net/pdf/yallop_1997.pdf', kind: 'paper' },
+        { label: 'HMNAO Technical Note 69 (Official Mirror)', url: 'https://astro.ukho.gov.uk/data/tn/naotn69.pdf', kind: 'standard' },
       ],
     },
     ar: {
@@ -577,7 +615,86 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'نشره الدكتور برنارد يالوب في المذكرة التقنية NAO TN 69، ويصنف إمكانية رؤية الهلال إلى فئات من A إلى F باستخدام المعامل q المحسوب عند أفضل وقت للرصد من قوس الرؤية وسمك الهلال W.',
       formula: 'q = [ARCV − (11.8371 − 6.3226 W + 0.7319 W² − 0.1018 W³)] / 10',
       sources: [
-        { label: 'مذكرة يالوب NAO TN 69 (1997)', url: 'https://astro.ukho.gov.uk/data/tn/naotn69.pdf', kind: 'paper' },
+        { label: 'مذكرة برنارد يالوب (1997) — النص الكامل', url: 'https://astronomycenter.net/pdf/yallop_1997.pdf', kind: 'paper' },
+        { label: 'مذكرة المرصد الملكي NAO TN 69', url: 'https://astro.ukho.gov.uk/data/tn/naotn69.pdf', kind: 'standard' },
+      ],
+    },
+  },
+
+  saao_criterion: {
+    id: 'saao_criterion',
+    en: {
+      title: 'SAAO Crescent Criterion (Caldwell & Laney 2001)',
+      subtitle: 'South African Astronomical Observatory ARCV–DAZ Model',
+      explanation:
+        'Derived by John Caldwell and David Laney at the South African Astronomical Observatory from global sighting records. It compares topocentric Arc of Vision (ARCV) against quadratic curves of Relative Azimuth (DAZ): the farther the Moon lies horizontally from the Sun’s twilight glow, the lower the altitude needed for sighting.',
+      formula: 'ARCV_naked = 10.3 − 0.0157·DAZ²,  ARCV_opt = 5.11 − 0.0145·DAZ²',
+      sources: [
+        { label: 'Caldwell & Laney (2001): First Visibility of the Lunar Crescent', url: 'https://astronomycenter.net/pdf/saao_2001.pdf', kind: 'paper' },
+        { label: 'Caldwell (2012): Moonset Lag with Arc of Light', url: 'https://astronomycenter.net/pdf/caldwell_2012.pdf', kind: 'paper' },
+      ],
+    },
+    ar: {
+      title: 'معيار مرصد جنوب أفريقيا (SAAO — 2001)',
+      subtitle: 'نموذج كالدويل ولاني لقوس الرؤية وفرق السمت',
+      explanation:
+        'طوره جون كالدويل وديفيد لاني في مرصد جنوب أفريقيا الفلكي اعتماداً على سجلات الرصد العالمية. يقارن قوس الرؤية السطحي (ARCV) بعتبات تربيعية لفرق السمت (DAZ)؛ فكلما ابتعد القمر أفقياً عن وهج الشمس عند الأفق قلّ الارتفاع اللازم لرؤيته.',
+      formula: 'ARCV_naked = 10.3 − 0.0157·DAZ²,  ARCV_opt = 5.11 − 0.0145·DAZ²',
+      sources: [
+        { label: 'كالدويل ولاني (2001): الرؤية الأولى لهلال القمر (SAAO)', url: 'https://astronomycenter.net/pdf/saao_2001.pdf', kind: 'paper' },
+        { label: 'كالدويل (2012): مكث الهلال والاستطالة للتنبؤ بالرؤية', url: 'https://astronomycenter.net/pdf/caldwell_2012.pdf', kind: 'paper' },
+      ],
+    },
+  },
+
+  mabims_criterion: {
+    id: 'mabims_criterion',
+    en: {
+      title: 'Neo-MABIMS Criterion (2021)',
+      subtitle: 'Southeast Asian Regional Imkanur-Rukyat Standard',
+      explanation:
+        'Adopted in 2021 by the Ministers of Religious Affairs of Brunei, Indonesia, Malaysia, and Singapore (MABIMS). A new lunar month begins if, at sunset, the Moon’s topocentric altitude is at least 3.0° and the Sun–Moon elongation (ARCL) is at least 6.4°.',
+      formula: 'Pass ⇔ (h☾ ≥ 3.0°) AND (ARCL ≥ 6.4°)',
+      sources: [
+        { label: 'Djamaluddin (2001): Re-evaluation of Hilaal Visibility in Indonesia', url: 'https://astronomycenter.net/pdf/djamaluddin_2001_in.pdf', kind: 'paper' },
+        { label: 'Ilyas (1994): Lunar Crescent Visibility & Islamic Calendar', url: 'https://astronomycenter.net/pdf/ilyas_1994.pdf', kind: 'paper' },
+      ],
+    },
+    ar: {
+      title: 'معيار مابيمس الجديد (Neo-MABIMS 2021)',
+      subtitle: 'معيار إمكانية الرؤية في جنوب شرق آسيا',
+      explanation:
+        'اعتمدته وزارات الشؤون الدينية في بروناي وإندونيسيا وماليزيا وسنغافورة (مابيمس) عام 2021. يثبت دخول الشهر القمري الجديد إذا بلغ ارتفاع القمر عند غروب الشمس 3.0° على الأقل وكانت الاستطالة (ARCL) لا تقل عن 6.4°.',
+      formula: 'Pass ⇔ (h☾ ≥ 3.0°) AND (ARCL ≥ 6.4°)',
+      sources: [
+        { label: 'توماس جمال الدين (2001): إعادة تقييم رؤية الهلال في إندونيسيا', url: 'https://astronomycenter.net/pdf/djamaluddin_2001_in.pdf', kind: 'paper' },
+        { label: 'محمد إلياس (1994): معيار رؤية الهلال والتقويم الإسلامي', url: 'https://astronomycenter.net/pdf/ilyas_1994.pdf', kind: 'paper' },
+      ],
+    },
+  },
+
+  umm_al_qura_criterion: {
+    id: 'umm_al_qura_criterion',
+    en: {
+      title: 'Umm al-Qura Calendar Rule',
+      subtitle: 'Official Civil Lunar Calendar Criterion of Saudi Arabia',
+      explanation:
+        'A deterministic astronomical calendar rule rather than a visual sighting model: the new Hijri month begins on the evening when geocentric New Moon conjunction occurs before sunset AND the Moon sets after the Sun (positive lag time > 0 min).',
+      formula: 'Pass ⇔ (t_conj < t_sunset) AND (t_moonset − t_sunset > 0)',
+      sources: [
+        { label: 'Khan (2001): Crescent Sighting & Umm al-Qura Calendar', url: 'https://astronomycenter.net/pdf/khan_2001.pdf', kind: 'paper' },
+        { label: 'Odeh (2004): Difference Between Crescent & New Moon', url: 'https://astronomycenter.net/pdf/2004_newmoon.pdf', kind: 'paper' },
+      ],
+    },
+    ar: {
+      title: 'قاعدة تقويم أم القرى',
+      subtitle: 'المعيار الفلكي للتقويم الهجري الرسمي',
+      explanation:
+        'قاعدة فلكية تقويمية (وليست معياراً لإمكانية الرؤية البصرية): يبدأ الشهر الهجري الجديد إذا حدث الاقتران المركزي (ولادة الهلال) قبل غروب الشمس وغرب القمر بعد غروب الشمس (مكث موجب أكبر من صفر).',
+      formula: 'Pass ⇔ (t_conj < t_sunset) AND (t_moonset − t_sunset > 0)',
+      sources: [
+        { label: 'خان (2001): رؤية الهلال وتقويم أم القرى (عربي)', url: 'https://astronomycenter.net/pdf/khan_2001_arabic.pdf', kind: 'paper' },
+        { label: 'عودة (2004): الفرق بين الهلال وتولد الهلال', url: 'https://astronomycenter.net/pdf/2004_newmoon.pdf', kind: 'paper' },
       ],
     },
   },
@@ -591,6 +708,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'The Qiblah direction is the initial azimuth along the shortest great-circle (or WGS84 geodesic) path on Earth’s surface connecting the observer to the Ka’bah in Makkah. Classical Islamic mathematicians such as Al-Biruni and Al-Khwarizmi pioneered spherical trigonometry specifically to solve this problem accurately.',
       formula: 'tan(q) = sin(Δλ) / (cos φ · tan φ_K − sin φ · cos Δλ)',
       sources: [
+        { label: 'Tarabishy (2014): Jurisprudence of Qibla', url: 'https://astronomycenter.net/pdf/tarabishyqiblah_2014.pdf', kind: 'paper' },
         { label: 'Wikipedia: Qibla', url: 'https://en.wikipedia.org/wiki/Qibla', kind: 'wikipedia' },
         { label: 'Al-Biruni — Determination of the Coordinates of Cities', url: 'https://en.wikipedia.org/wiki/Al-Biruni', kind: 'classical' },
       ],
@@ -602,6 +720,8 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'اتجاه القبلة هو زاوية السمت على طول أقصر قوس دائرة عظمى (أو مسار جيوديسي على WGS84) يصل بين موقع الراصد والكعبة المشرفة في مكة المكرمة. وقد طوّر علماء الفلك المسلمون كالبيروني والخوارزمي حساب المثلثات الكروية خصيصاً لحل هذه المسألة بدقة فائقة.',
       formula: 'tan(q) = sin(Δλ) / (cos φ · tan φ_K − sin φ · cos Δλ)',
       sources: [
+        { label: 'بيلاني (2003): دراسة جيوديزية لتحديد اتجاه القبلة', url: 'https://astronomycenter.net/pdf/bilani_2003.pdf', kind: 'paper' },
+        { label: 'خانجي (2003): القبلة بين الفقه والفلك والهندسة', url: 'https://astronomycenter.net/pdf/khanji_2003.pdf', kind: 'paper' },
         { label: 'ويكيبيديا: القبلة', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D9%84%D9%82%D8%A8%D9%84%D8%A9', kind: 'wikipedia' },
         { label: 'البيروني — تحديد نهايات الأماكن', url: 'https://ar.wikipedia.org/wiki/%D8%A3%D8%A8%D9%88_%D8%A7%D9%84%D8%B1%D9%8A%D8%AD%D8%A7%D9%86_%D8%A7%D9%84%D8%A8%D9%8A%D8%B1%D9%88%D9%86%D9%8A', kind: 'classical' },
       ],
@@ -706,6 +826,154 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       sources: [
         { label: 'Wikipedia: Parallactic Angle', url: 'https://en.wikipedia.org/wiki/Parallactic_angle', kind: 'wikipedia' },
         { label: 'ميزة توجيه التلسكوب للهلال (مركز الفلك الدولي)', url: 'https://astronomycenter.net/accut.html', kind: 'paper' },
+      ],
+    },
+  },
+
+  analemma: {
+    id: 'analemma',
+    en: {
+      title: 'Solar Analemma',
+      subtitle: 'Figure-8 Annual Curve at Fixed Clock Time',
+      explanation:
+        'An analemma is the figure-8 curve traced by the Sun in the sky when observed at the exact same mean clock time every day over a full year. Its vertical extent is driven by Earth’s axial tilt (solar declination ±23.44°), while its horizontal width reflects the Equation of Time caused by orbital eccentricity and obliquity.',
+      formula: 'x = EoT(t),  y = δ(t)',
+      sources: [
+        { label: 'Wikipedia: Analemma', url: 'https://en.wikipedia.org/wiki/Analemma', kind: 'wikipedia' },
+      ],
+    },
+    ar: {
+      title: 'الأناليما الشمسية (مخطط الثمانية)',
+      subtitle: 'المسار السنوي للشمس عند ساعة ثابتة كل يوم',
+      explanation:
+        'الأناليما هي المنحنى الشبيه بالرقم 8 الذي ترسمه الشمس في السماء عند رصدها في نفس التوقيت الوسطي كل يوم طوال العام. ينتج امتدادها الرأسي عن ميل محور الأرض (±23.44°)، بينما ينتج عرضها الأفقي عن معادلة الزمن الناتجة عن استطالة مدار الأرض وميل دائرة البروج.',
+      formula: 'x = EoT(t),  y = δ(t)',
+      sources: [
+        { label: 'Wikipedia: Analemma', url: 'https://en.wikipedia.org/wiki/Analemma', kind: 'wikipedia' },
+      ],
+    },
+  },
+
+  solstice: {
+    id: 'solstice',
+    en: {
+      title: 'Solstice (Summer & Winter)',
+      subtitle: 'Extreme Solar Declination Bounds (±23.44°)',
+      explanation:
+        'The two instants each year when the Sun reaches its maximum northern (+23.44°, around June 21) or southern (−23.44°, around December 21) declination. Together, the Summer and Winter Solstice arcs bound the entire annual band of positions the Sun can ever occupy in the local sky.',
+      formula: 'δ_max ≈ ±ε ≈ ±23.44°',
+      sources: [
+        { label: 'Wikipedia: Solstice', url: 'https://en.wikipedia.org/wiki/Solstice', kind: 'wikipedia' },
+      ],
+    },
+    ar: {
+      title: 'الانقلاب الشمسي (الصيفي والشتوي)',
+      subtitle: 'أقصى ميل شمالي وجنوبي للشمس (±23.44°)',
+      explanation:
+        'اللحظتان اللتان تبلغ فيهما الشمس أقصى ميل لها شمال خط الاستواء السماوي (+23.44° قرب 21 يونيو) أو جنوبه (−23.44° قرب 21 ديسمبر). ويحدد قوسا الانقلابين الصيفي والشتوي النطاق الكامل لحركة الشمس السنوية في القبة السماوية.',
+      formula: 'δ_max ≈ ±ε ≈ ±23.44°',
+      sources: [
+        { label: 'ويكيبيديا: انقلاب شمسي', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D9%86%D9%82%D9%84%D8%A7%D8%A8_%D8%B4%D9%85%D8%B3%D9%8A', kind: 'wikipedia' },
+      ],
+    },
+  },
+
+  equinox: {
+    id: 'equinox',
+    en: {
+      title: 'Equinox (Vernal & Autumnal)',
+      subtitle: 'Sun Crossing the Celestial Equator (δ = 0°)',
+      explanation:
+        'The two instants each year (around March 20 and September 22) when the Sun crosses the celestial equator (declination 0°). At the equinoxes, the Sun rises nearly due East, sets nearly due West, and day and night are approximately equal worldwide.',
+      formula: 'δ = 0°,  Az_rise ≈ 90°,  Az_set ≈ 270°',
+      sources: [
+        { label: 'Wikipedia: Equinox', url: 'https://en.wikipedia.org/wiki/Equinox', kind: 'wikipedia' },
+      ],
+    },
+    ar: {
+      title: 'الاعتدال (الربيعي والخريفي)',
+      subtitle: 'عبور الشمس لخط الاستواء السماوي (δ = 0°)',
+      explanation:
+        'اللحظتان اللتان تعبر فيهما الشمس خط الاستواء السماوي (ميل 0°) قرب 20 مارس و22 سبتمبر. في الاعتدالين تشرق الشمس من الشرق الحقيقي تقريباً وتغرب في الغرب الحقيقي، ويتساوى الليل والنهار تقريباً في جميع أنحاء الأرض.',
+      formula: 'δ = 0°,  Az_rise ≈ 90°,  Az_set ≈ 270°',
+      sources: [
+        { label: 'ويكيبيديا: اعتدال (فلك)', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D8%B9%D8%AA%D8%AF%D8%A7%D9%84_(%D9%81%D9%84%D9%83)', kind: 'wikipedia' },
+      ],
+    },
+  },
+
+  stereographic_projection: {
+    id: 'stereographic_projection',
+    en: {
+      title: 'Stereographic Projection',
+      subtitle: 'Conformal 2D Polar Projection of the Celestial Dome',
+      explanation:
+        'A conformal projection mapping the 3D celestial hemisphere onto a 2D circular chart from the nadir point. Circles on the sky remain circles on the plane, and local angles are preserved—the same mathematical principle that powers the classical Islamic astrolabe (الأصطرلاب).',
+      formula: 'r = R · tan((90° − h) / 2)',
+      sources: [
+        { label: 'Wikipedia: Stereographic Projection', url: 'https://en.wikipedia.org/wiki/Stereographic_projection', kind: 'wikipedia' },
+        { label: 'Al-Farghani & Al-Biruni — Astrolabe Projection Theory', url: 'https://en.wikipedia.org/wiki/Astrolabe', kind: 'classical' },
+      ],
+    },
+    ar: {
+      title: 'الإسقاط المجسم (الستيريوغرافي)',
+      subtitle: 'إسقاط ثنائي الأبعاد للقبة السماوية — أساس الأصطرلاب',
+      explanation:
+        'إسقاط هندسي محافظ على الزوايا ينقل القبة السماوية ثلاثية الأبعاد إلى قرص مستوٍ انطلاقاً من نقطة النظير. تبقى دوائر السماء دوائر على المستوي مع الحفاظ على الزوايا المحلية، وهو المبدأ الرياضي ذاته الذي بُني عليه الأصطرلاب في الحضارة الإسلامية.',
+      formula: 'r = R · tan((90° − h) / 2)',
+      sources: [
+        { label: 'ويكيبيديا: إسقاط مجسم', url: 'https://ar.wikipedia.org/wiki/%D8%A5%D8%B3%D9%82%D8%A7%D8%B7_%D9%85%D8%AC%D8%B3%D9%85', kind: 'wikipedia' },
+        { label: 'البيروني والفرغاني — نظرية تسطيح الكرة والأصطرلاب', url: 'https://ar.wikipedia.org/wiki/%D8%A3%D8%B3%D8%B7%D8%B1%D9%84%D8%A7%D8%A8', kind: 'classical' },
+      ],
+    },
+  },
+
+  gnomon: {
+    id: 'gnomon',
+    en: {
+      title: 'Gnomon (المقياس / الشاخص)',
+      subtitle: 'Vertical Shadow Rod for Noon, Asr & Qiblah',
+      explanation:
+        'A vertical rod (al-miqyas or al-shakhis) placed on level ground whose shadow length and direction directly reveal solar altitude and azimuth. Classical Islamic timekeeping (ʿIlm al-Miqat) defines Asr when the gnomon shadow reaches 1× (Shafiʿi) or 2× (Hanafi) the rod height plus its minimum solar-noon shadow.',
+      formula: 's(h) = H / tan(h),  s_Asr = s_noon + k · H  (k ∈ {1, 2})',
+      sources: [
+        { label: 'Wikipedia: Gnomon', url: 'https://en.wikipedia.org/wiki/Gnomon', kind: 'wikipedia' },
+        { label: 'Al-Biruni — Kitab Ifrad al-Maqal fi Amr al-Zilal (Exhaustive Treatise on Shadows)', url: 'https://en.wikipedia.org/wiki/Al-Biruni', kind: 'classical' },
+      ],
+    },
+    ar: {
+      title: 'المقياس / الشاخص (Gnomon)',
+      subtitle: 'عمود الظل لتحديد الزوال والعصر والقبلة',
+      explanation:
+        'عمود رأسي يُنصب على سطح مستوٍ فيكشف طول ظله واتجاهه عن ارتفاع الشمس وسمتها بدقة. ويعتمد علم الميقات الإسلامي على الشاخص لتحديد وقت العصر حين يصير ظل الشيء مثله (عند الجمهور) أو مثليه (عند الحنفية) مضافاً إليه ظل الزوال (الفيء).',
+      formula: 's(h) = H / tan(h),  s_Asr = s_noon + k · H  (k ∈ {1, 2})',
+      sources: [
+        { label: 'البيروني — إفراد المقال في أمر الظلال', url: 'https://ar.wikipedia.org/wiki/%D8%A3%D8%A8%D9%88_%D8%A7%D9%84%D8%B1%D9%8A%D8%AD%D8%A7%D9%86_%D8%A7%D9%84%D8%A8%D9%8A%D8%B1%D9%88%D9%86%D9%8A', kind: 'classical' },
+      ],
+    },
+  },
+
+  equation_of_time: {
+    id: 'equation_of_time',
+    en: {
+      title: 'Equation of Time (تعديل الأيام / معادلة الزمن)',
+      subtitle: 'Apparent Solar Time minus Mean Solar Time',
+      explanation:
+        'The difference between true sundial (apparent solar) time and uniform clock (mean solar) time, ranging from about −14.2 minutes in February to +16.4 minutes in November. It arises from the combined effects of Earth’s elliptical orbit and the 23.44° obliquity of the ecliptic.',
+      formula: 'EoT = Apparent Solar Time − Mean Solar Time',
+      sources: [
+        { label: 'Wikipedia: Equation of Time', url: 'https://en.wikipedia.org/wiki/Equation_of_time', kind: 'wikipedia' },
+        { label: 'Ibn Yunus & Al-Battani — Taʿdil al-Ayyam', url: 'https://en.wikipedia.org/wiki/Equation_of_time', kind: 'classical' },
+      ],
+    },
+    ar: {
+      title: 'معادلة الزمن (تعديل الأيام)',
+      subtitle: 'الفرق بين الزمن الشمسي الحقيقي والوسطي',
+      explanation:
+        'الفرق بين التوقيت الشمسي الحقيقي (المزولة) والتوقيت الشمسي الوسطي (الساعة المنتظمة)، ويتراوح بين نحو −14.2 دقيقة في فبراير و+16.4 دقيقة في نوفمبر نتيجة لاجتماع استطالة مدار الأرض وميل دائرة البروج بزاوية 23.44°.',
+      formula: 'EoT = Apparent Solar Time − Mean Solar Time',
+      sources: [
+        { label: 'ويكيبيديا: معادلة الزمن', url: 'https://ar.wikipedia.org/wiki/%D9%85%D8%B9%D8%A7%D8%AF%D9%84%D8%A9_%D8%A7%D9%84%D8%B2%D9%85%D9%86', kind: 'wikipedia' },
       ],
     },
   },

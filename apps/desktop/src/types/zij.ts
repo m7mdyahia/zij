@@ -5,6 +5,7 @@ export type NavSection =
   | 'salat'
   | 'hilal'
   | 'qiblah'
+  | 'sun_path_3d'
   | 'eclipse_telescope'
   | 'settings';
 
@@ -159,19 +160,16 @@ export interface CrescentVisibility {
   umm_al_qura: CriterionVerdict;
 }
 
-export interface MapCell {
-  latitude_deg: number;
-  longitude_deg: number;
-  category: VisibilityCategory;
-  metric: number;
-}
-
-export interface CrescentWorldMap {
+export interface FastWorldMapResponse {
   width: number;
   height: number;
   criterion: string;
   kind: string;
-  cells: MapCell[];
+  /** Encoded VisibilityCategory codes: 0=Impossible, 1=NotVisible, 2=OpticalAidOnly, 3=OpticalOrNakedEye, 4=NakedEyePerfect, 5=EasilyNakedEye, 6=Unknown */
+  zones: number[];
+  /** Continuous criterion metric (V for Odeh, q for Yallop, etc.); -999.0 means N/A */
+  metrics: number[];
+  computeMs: number;
 }
 
 export interface QiblahResponse {
@@ -286,4 +284,75 @@ export interface NasaVerificationResult {
   nasa: PositionReadout;
   deltas: NasaVerificationDeltas;
   horizonsUrl: string;
+}
+
+export interface SkyPoint {
+  minuteOfDay: number;
+  altDeg: number;
+  azDeg: number;
+  isAboveHorizon: boolean;
+}
+
+export interface SkyEventMarker {
+  kind: string;
+  altDeg: number;
+  azDeg: number;
+  localTimeStr: string;
+  minuteOfDay: number;
+}
+
+export interface AnalemmaCurve {
+  hour: number;
+  points: SkyPoint[];
+}
+
+export interface AnnualMetricPoint {
+  dayOfYear: number;
+  daylightHours: number;
+  declinationDeg: number;
+  eotMinutes: number;
+}
+
+export interface AnnualSunMesh {
+  year: number;
+  summerSolstice: SkyPoint[];
+  equinox: SkyPoint[];
+  winterSolstice: SkyPoint[];
+  analemmas: AnalemmaCurve[];
+  annualMetrics: AnnualMetricPoint[];
+}
+
+export interface SunPath3DData {
+  dayOfYear: number;
+  dayCurve: SkyPoint[];
+  moonCurve: SkyPoint[] | null;
+  eventMarkers: SkyEventMarker[];
+  annualMesh: AnnualSunMesh | null;
+  qiblahBearingDeg: number;
+  daylightHours: number;
+  noonShadowRatio: number;
+  asrShafiiShadowRatio: number;
+  asrHanafiShadowRatio: number;
+  declinationNoonDeg: number;
+  eotNoonMinutes: number;
+}
+
+export interface SunPath3DRequest {
+  year: number;
+  month: number;
+  day: number;
+  observer: ObserverConfig;
+  prayerPreset?: string;
+  asrMethod?: 'Standard' | 'Hanafi';
+  includeAnnualMesh: boolean;
+  includeMoonArc: boolean;
+}
+
+export interface SystemLocationResponse {
+  latitudeDeg: number;
+  longitudeDeg: number;
+  elevationM: number | null;
+  accuracyM: number;
+  source: string;
+  label: string | null;
 }

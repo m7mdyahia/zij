@@ -1,11 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   CrescentVisibility,
-  CrescentWorldMap,
   DataStatusResponse,
   EphemerisRequest,
   EphemerisSnapshot,
   ExplainableResult,
+  FastWorldMapResponse,
   LunarEclipseResponse,
   NasaVerificationResult,
   ObserverConfig,
@@ -13,6 +13,9 @@ import type {
   PrayerTimesResponse,
   QiblahResponse,
   SolarEclipseResponse,
+  SunPath3DData,
+  SunPath3DRequest,
+  SystemLocationResponse,
   TelescopePointing,
 } from '../types/zij';
 
@@ -60,9 +63,9 @@ export async function fetchHilalWorldMap(req: {
   width: number;
   height: number;
   deltaTModel: string;
-}): Promise<CrescentWorldMap> {
+}): Promise<FastWorldMapResponse> {
   requireTauri();
-  return invoke<CrescentWorldMap>('compute_hilal_world_map_cmd', { req });
+  return invoke<FastWorldMapResponse>('compute_hilal_world_map_cmd', { req });
 }
 
 export async function fetchQiblah(req: {
@@ -73,6 +76,13 @@ export async function fetchQiblah(req: {
 }): Promise<ExplainableResult<QiblahResponse>> {
   requireTauri();
   return invoke<ExplainableResult<QiblahResponse>>('compute_qiblah_cmd', { req });
+}
+
+export async function fetchSunPath3D(
+  req: SunPath3DRequest,
+): Promise<ExplainableResult<SunPath3DData>> {
+  requireTauri();
+  return invoke<ExplainableResult<SunPath3DData>>('compute_sun_path_3d_cmd', { req });
 }
 
 export async function fetchTelescopeCrescent(req: {
@@ -131,4 +141,42 @@ export async function verifyVsNasaHorizons(req: {
 }): Promise<NasaVerificationResult> {
   requireTauri();
   return invoke<NasaVerificationResult>('verify_vs_nasa_horizons', { req });
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke<void>('open_external_url', { url });
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
+
+export async function fetchWindowsLocation(): Promise<SystemLocationResponse> {
+  if (isTauriRuntime()) {
+    return invoke<SystemLocationResponse>('get_windows_location_cmd');
+  }
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    throw new Error('Geolocation is not supported in this environment.');
+  }
+  return new Promise<SystemLocationResponse>((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        resolve({
+          latitudeDeg: Math.round(pos.coords.latitude * 1_000_000) / 1_000_000,
+          longitudeDeg: Math.round(pos.coords.longitude * 1_000_000) / 1_000_000,
+          elevationM: pos.coords.altitude !== null ? Math.round(pos.coords.altitude * 10) / 10 : null,
+          accuracyM: Math.round(pos.coords.accuracy),
+          source: 'Browser Geolocation',
+          label: null,
+        });
+      },
+      (err) => reject(new Error(err.message || 'Location permission denied.')),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  });
+}
+
+export async function openWindowsLocationSettings(): Promise<void> {
+  requireTauri();
+  await invoke<void>('open_location_settings_cmd');
 }

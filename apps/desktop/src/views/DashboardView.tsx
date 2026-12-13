@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Sun, Moon, Clock, RefreshCw, Sparkles, Star, ShieldCheck, ExternalLink } from 'lucide-react';
-import { fetchEphemerisSnapshot, verifyVsNasaHorizons } from '../services/zijBridge';
+import { fetchEphemerisSnapshot, openExternalUrl, verifyVsNasaHorizons } from '../services/zijBridge';
 import type {
   DeltaTModel,
   EphemerisSnapshot,
@@ -363,9 +363,11 @@ export function DashboardView({
                   </span>
                   <a
                     href={nasaRes.horizonsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 underline"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void openExternalUrl(nasaRes.horizonsUrl);
+                    }}
+                    className="inline-flex items-center gap-1 text-emerald-300 hover:text-emerald-200 underline cursor-pointer"
                   >
                     <span>Raw NASA Horizons Query</span>
                     <ExternalLink className="w-3 h-3" />

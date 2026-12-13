@@ -223,8 +223,13 @@ mod tests {
     use super::*;
     use crate::data_manager::AppState;
 
-    #[tokio::test]
-    async fn live_verify_cairo_sun_and_moon_vs_nasa_horizons() {
+    #[test]
+    fn live_verify_cairo_sun_and_moon_vs_nasa_horizons() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
         let state = AppState::initialize(std::env::temp_dir().join("zij-test-data"));
         let obs = ObserverDto {
             latitude_deg: 30.0569,
@@ -285,5 +290,6 @@ mod tests {
             assert!(d_dec.abs() < 15.0, "{label} dDec too large: {d_dec}");
             assert!(d_alt.abs() < 15.0, "{label} dAlt too large: {d_alt}");
         }
+        });
     }
 }

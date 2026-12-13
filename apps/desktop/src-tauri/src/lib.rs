@@ -1,8 +1,14 @@
 mod data_manager;
 mod horizons;
+mod location_cmd;
+mod sun_path_cmd;
+mod world_map_fast;
 
 use data_manager::{download_dataset, get_data_status, AppState};
 use horizons::verify_vs_nasa_horizons;
+use location_cmd::{get_windows_location_cmd, open_location_settings_cmd};
+use sun_path_cmd::compute_sun_path_3d_cmd;
+use world_map_fast::compute_hilal_world_map_cmd;
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, State};
 use zij_core::eclipse::{
@@ -14,11 +20,7 @@ use zij_core::events::solver::apparent_equatorial;
 use zij_core::frames::{
     equatorial_to_ecliptic, gast_iau2006, mean_obliquity_iau2006, nutation_iau2000b,
 };
-use zij_core::hilal::criteria::VisibilityCriterion;
-use zij_core::hilal::{
-    compute_crescent_visibility, compute_crescent_world_map, CrescentKind, CrescentVisibility,
-    CrescentWorldMap,
-};
+use zij_core::hilal::{compute_crescent_visibility, CrescentKind, CrescentVisibility};
 use zij_core::qiblah::{qiblah_bearing, qiblah_sun_times, KAABA_WGS84};
 use zij_core::refraction::{HohenkerkSinclairRefraction, RefractionModel};
 use zij_core::salat::high_lat::HighLatitudeMethod;
@@ -445,53 +447,6 @@ fn compute_hilal_cmd(
     .map_err(|e| e.to_string())
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HilalWorldMapRequest {
-    pub year: i32,
-    pub month: u8,
-    pub day: u8,
-    pub waxing: bool,
-    pub criterion: String,
-    pub width: usize,
-    pub height: usize,
-    pub delta_t_model: Option<String>,
-}
-
-#[tauri::command]
-fn compute_hilal_world_map_cmd(
-    req: HilalWorldMapRequest,
-    state: State<'_, AppState>,
-) -> Result<CrescentWorldMap, String> {
-    let date = CalendarDate::new(req.year, req.month, req.day, 0.0).map_err(|e| e.to_string())?;
-    let kind = if req.waxing {
-        CrescentKind::WaxingNewEvening
-    } else {
-        CrescentKind::WaningOldMorning
-    };
-    let criterion = match req.criterion.as_str() {
-        "Yallop" => VisibilityCriterion::Yallop,
-        "SAAO" => VisibilityCriterion::Saao,
-        "MABIMS" => VisibilityCriterion::Mabims,
-        "UmmAlQura" => VisibilityCriterion::UmmAlQura,
-        _ => VisibilityCriterion::Odeh,
-    };
-    let (eph, dt_provider) = state.snapshot_providers(req.delta_t_model.as_deref());
-    let refr = HohenkerkSinclairRefraction;
-    let w = req.width.clamp(12, 180);
-    let h = req.height.clamp(6, 90);
-    Ok(compute_crescent_world_map(
-        date,
-        kind,
-        criterion,
-        w,
-        h,
-        eph.as_ref(),
-        dt_provider.as_ref(),
-        &refr,
-    ))
-}
-
 // ---------------------------------------------------------------------------
 // 4. Qiblah Direction & Sun/Shadow Alignment Times
 // ---------------------------------------------------------------------------
@@ -710,6 +665,35 @@ fn compute_lunar_eclipse_cmd(
     Ok(ExplainableResult::new(dto, res.provenance).with_trace(res.trace))
 }
 
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Only http:// and https:// URLs are permitted".into());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("Failed opening URL: {e}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("Failed opening URL: {e}"))?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("Failed opening URL: {e}"))?;
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -727,12 +711,16 @@ pub fn run() {
             compute_hilal_cmd,
             compute_hilal_world_map_cmd,
             compute_qiblah_cmd,
+            compute_sun_path_3d_cmd,
             compute_telescope_crescent_cmd,
             compute_solar_eclipse_cmd,
             compute_lunar_eclipse_cmd,
             get_data_status,
             download_dataset,
-            verify_vs_nasa_horizons
+            verify_vs_nasa_horizons,
+            open_external_url,
+            get_windows_location_cmd,
+            open_location_settings_cmd
         ])
         .run(tauri::generate_context!())
         .expect("error while running Zij desktop application");

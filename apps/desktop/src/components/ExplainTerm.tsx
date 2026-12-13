@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, ExternalLink, Info, X } from 'lucide-react';
 import { GLOSSARY, type GlossaryId, type SourceKind } from '../data/glossary';
+import { openExternalUrl } from '../services/zijBridge';
 import type { Locale } from '../types/zij';
 
 interface ExplainTermProps {
@@ -181,13 +182,16 @@ export function ExplainTerm({ id, locale, children, className = '' }: ExplainTer
                   <div className="space-y-1">
                     {content.sources.map((src) => {
                       const style = KIND_STYLE[src.kind];
+                      const isPdf = src.url.toLowerCase().endsWith('.pdf');
                       return (
                         <a
                           key={src.url + src.label}
                           href={src.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800/80 hover:border-amber-500/30 transition-colors group text-[11px]"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            void openExternalUrl(src.url);
+                          }}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-900/60 hover:bg-slate-800/80 border border-slate-800/80 hover:border-amber-500/30 transition-colors group text-[11px] cursor-pointer"
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <span
@@ -199,7 +203,17 @@ export function ExplainTerm({ id, locale, children, className = '' }: ExplainTer
                               {src.label}
                             </span>
                           </span>
-                          <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-amber-300 shrink-0" />
+                          <span className="flex items-center gap-1.5 shrink-0">
+                            {isPdf && (
+                              <span
+                                dir="ltr"
+                                className="px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                              >
+                                PDF
+                              </span>
+                            )}
+                            <ExternalLink className="w-3 h-3 text-slate-500 group-hover:text-amber-300" />
+                          </span>
                         </a>
                       );
                     })}
