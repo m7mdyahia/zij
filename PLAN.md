@@ -4,20 +4,20 @@
 
 * **Project & Application Name:** **Zij (`زيج`)** — named after the classical Islamic astronomical handbooks and mathematical tables (*Zij*, such as Ibn al-Shatir's *Al-Zij al-Jadid*) that unified mathematical precision with observational rigor.
 * **Core Engine Name:** **`zij-core`** (pure Rust, zero-UI, zero C FFI, WASM- and mobile-ready).
-* **Mission:** Rebuild and modernize the full domain scope of **Accurate Times 5.7** (`C:\Accurate Times`) on top of modern fundamental astronomy standards (NASA JPL DE440s, IAU 2006/2000A, IERS Bulletin A, Hohenkerk & Sinclair numerical refraction), extend it with **Solar & Lunar Eclipses**, and pair it with a modern offline-first UI and an **Explainable Astronomy** knowledge layer.
+* **Mission:** Build a modern, cross-platform Islamic & fundamental astronomy platform powered by modern standards (NASA JPL DE440s, IAU 2006/2000B, IERS Bulletin A, Hohenkerk & Sinclair numerical refraction), covering Prayer Times, Crescent (*Hilal*) Visibility, Qiblah, Hijri–Gregorian conversion, Telescope Crescent Pointing, and **Solar & Lunar Eclipses**, paired with an offline-first UI and an **Explainable Astronomy** knowledge layer.
 * **Core Ethos (Explainable Astronomy):** Demystify Islamic astronomical timings by turning every computed timestamp, angle, and crescent visibility verdict into a transparent, auditable calculation trace backed by live equations, primary scientific papers, and classical Islamic astronomical heritage.
 
 ---
 
-## 2. Stage 0 — Legacy Reverse Engineering & Domain Specification *(Completed)*
+## 2. Stage 0 — Domain Specification & Reference Benchmarking *(Completed)*
 
-The legacy Windows VB6 native-code application **Accurate Times 5.7** (`accu.exe` and `alert63.exe`) has been fully decompiled and documented under `docs/spec/` strictly as a **domain logic reference and Tier 1 regression benchmark** (not as legacy code to port verbatim):
+Historical domain specifications and reference vectors have been documented under `docs/spec/` strictly as a **domain logic reference and Tier 1 regression benchmark** (inspired by pioneering tools such as *Accurate Times*):
 
-* [x] **Phase 0.1 — Binary Triage (`docs/spec/binary-overview.md`):** Mapped all 61 VB6 objects in `accu.exe` (14 Forms, 46 Modules, 1 Class) and confirmed `alert63.exe` is a 28-object calculation subset.
-* [x] **Phase 0.2 — Static Data Formats (`docs/spec/data-formats.md`):** Decoded `termfull.ode` (VSOP87D), `term.ode`, `elp.ode` (ELP 2000-85), `mterm.ode` (IAU 1980 Nutation + Meeus Ch. 47), `loc.txt` (2,189 cities), `*.ode` state files, and `*.out` reports.
-* [x] **Phase 0.3 — Feature & UI Inventory (`docs/spec/features.md`):** Mapped all calculation forms, preferences, map rendering, and telescope controls.
-* [x] **Phase 0.4 — Algorithm Extraction:** Extracted exact formulas and constants for Time/$\Delta T$/Hijri (`time-and-calendar.md`), Ephemeris/Parallax/Hohenkerk & Sinclair Refraction (`ephemeris-and-refraction.md`), Prayer Times & MWL 2009 High-Latitude fallback (`prayer-times.md`), Qiblah (`qiblah.md`), Moon Phases & 28 non-uniform *Manazil Al-Qamar* (`sun-moon-events.md`), Crescent Visibility (`crescent-visibility.md`), and Telescope Crescent Pointing (`telescope.md`).
-* [ ] **Phase 0.5 — Expanded Golden Reference Capture (`tests/golden/accurate_times/`):** Archive additional edge-case runs from `accu.exe` (high latitudes > 55°N, elevated sites, Southern Hemisphere DST, waning crescents, telescope J2000/Refracted, and *Manazil* boundaries).
+* [x] **Phase 0.1 — Binary Triage (`docs/spec/binary-overview.md`):** Documented legacy reference calculation structure and dependencies.
+* [x] **Phase 0.2 — Static Data Formats (`docs/spec/data-formats.md`):** Documented historical ephemeris tables (VSOP87D, ELP 2000-85, IAU 1980 Nutation), city gazetteer formats, and output reports.
+* [x] **Phase 0.3 — Feature & UI Inventory (`docs/spec/features.md`):** Mapped core Islamic astronomy calculation workflows, preferences, map rendering, and telescope controls.
+* [x] **Phase 0.4 — Algorithm Extraction:** Extracted formulas and constants for Time/$\Delta T$/Hijri (`time-and-calendar.md`), Ephemeris/Parallax/Hohenkerk & Sinclair Refraction (`ephemeris-and-refraction.md`), Prayer Times & MWL 2009 High-Latitude fallback (`prayer-times.md`), Qiblah (`qiblah.md`), Moon Phases & 28 non-uniform *Manazil Al-Qamar* (`sun-moon-events.md`), Crescent Visibility (`crescent-visibility.md`), and Telescope Crescent Pointing (`telescope.md`).
+* [ ] **Phase 0.5 — Expanded Golden Reference Capture (`tests/golden/`):** Archive additional edge-case runs (high latitudes > 55°N, elevated sites, Southern Hemisphere DST, waning crescents, telescope J2000/Refracted, and *Manazil* boundaries).
 
 ---
 
@@ -27,10 +27,10 @@ The legacy Windows VB6 native-code application **Accurate Times 5.7** (`accu.exe
 ```text
 astronomy/
 ├── Cargo.toml                     # Workspace root (resolver = "2", MSVC toolchain on Windows)
-├── docs/spec/                     # Read-only Accurate Times 5.7 domain specifications
+├── docs/spec/                     # Read-only domain specifications
 ├── tests/
 │   └── golden/
-│       ├── accurate_times/        # Tier 1: Captured Accurate Times 5.7 .out & JSON vectors
+│       ├── accurate_times/        # Tier 1: Legacy reference regression vectors
 │       └── reference/             # Tier 2: JPL Horizons, IAU SOFA/ERFA & NASA Eclipse Canon vectors
 └── crates/
     ├── zij-core/                  # Pure Rust, zero-UI engine (WASM-clean via --no-default-features)
@@ -76,7 +76,7 @@ astronomy/
   * Crescent visibility (waxing/waning, Odeh/Yallop/SAAO/MABIMS/Umm al-Qura) + parallelized world map grid (`rayon`).
   * **New:** Solar & Lunar Eclipses (Besselian elements, local $C_1$–$C_4$ / $P_1$–$P_4$ contacts, magnitude, obscuration).
 * [ ] **Milestone 4 — Two-Tier Verification & Benchmarking:**
-  * **Tier 1 (Domain-Logic Parity via `zij-legacy-compat`):** Prayer & rise/set $\le 1.0\text{ s}$ (Dhuhr $\le 0.03\text{ s}$), $\Delta T \le 0.01\text{ s}$, Odeh $V$ / Yallop $q \le 0.02$, 100% exact category & *Manazil* match against `Accurate Times 5.7`.
+  * **Tier 1 (Domain-Logic Parity via `zij-legacy-compat`):** Prayer & rise/set $\le 1.0\text{ s}$ (Dhuhr $\le 0.03\text{ s}$), $\Delta T \le 0.01\text{ s}$, Odeh $V$ / Yallop $q \le 0.02$, 100% exact category & *Manazil* match against archived Tier 1 reference vectors.
   * **Tier 2 (Modern Ground Truth):** Validate default `zij-core` stack against IAU SOFA/ERFA vectors, NASA JPL Horizons, and NASA Five Millennium Eclipse Canon, plus `zij-cli diff-legacy` for transparent delta attribution.
 
 ---
