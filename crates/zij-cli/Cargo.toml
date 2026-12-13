@@ -7,5 +7,6 @@ description = "CLI runner, trace exporter, and verification tool for Project Zij
 
 [dependencies]
 zij-core.workspace = true
+zij-legacy-compat.workspace = true
 serde.workspace = true
 serde_json.workspace = true

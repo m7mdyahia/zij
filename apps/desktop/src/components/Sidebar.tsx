@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { Locale, NavSection, ObserverConfig } from '../types/zij';
 import { STRINGS } from '../i18n/strings';
+import { Num } from './Num';
 
 interface SidebarProps {
   active: NavSection;
@@ -22,10 +23,10 @@ interface SidebarProps {
 
 const NAV_ITEMS: { id: NavSection; icon: typeof Clock; live?: boolean }[] = [
   { id: 'dashboard', icon: Globe, live: true },
-  { id: 'salat', icon: Clock },
-  { id: 'hilal', icon: Moon },
-  { id: 'qiblah', icon: Compass },
-  { id: 'eclipse_telescope', icon: Telescope },
+  { id: 'salat', icon: Clock, live: true },
+  { id: 'hilal', icon: Moon, live: true },
+  { id: 'qiblah', icon: Compass, live: true },
+  { id: 'eclipse_telescope', icon: Telescope, live: true },
   { id: 'settings', icon: Settings, live: true },
 ];
 
@@ -96,9 +97,11 @@ export function Sidebar({
             <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span className="truncate">{observer.name}</span>
           </div>
-          <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
-            {observer.latitudeDeg.toFixed(4)}°N, {observer.longitudeDeg.toFixed(4)}°E ·{' '}
-            {observer.elevationM}m
+          <div className="mt-1 text-[11px] text-slate-400">
+            <Num>
+              {observer.latitudeDeg.toFixed(4)}°N, {observer.longitudeDeg.toFixed(4)}°E ·{' '}
+              {observer.elevationM} m
+            </Num>
           </div>
         </div>
 

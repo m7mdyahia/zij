@@ -59,9 +59,11 @@ export function App() {
             />
           )}
           {section === 'salat' && <SalatView locale={locale} observer={observer} />}
-          {section === 'hilal' && <HilalView locale={locale} />}
+          {section === 'hilal' && <HilalView locale={locale} observer={observer} />}
           {section === 'qiblah' && <QiblahView locale={locale} observer={observer} />}
-          {section === 'eclipse_telescope' && <EclipseTelescopeView locale={locale} />}
+          {section === 'eclipse_telescope' && (
+            <EclipseTelescopeView locale={locale} observer={observer} />
+          )}
           {section === 'settings' && (
             <SettingsView
               locale={locale}

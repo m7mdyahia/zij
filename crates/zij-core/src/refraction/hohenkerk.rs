@@ -73,15 +73,16 @@ impl HohenkerkSinclairRefraction {
             0.0
         };
 
-        // Refractivity constants (optical vs radio)
+        // Refractivity constants (optical vs radio):
+        // Optical (Owens/Edlen): n - 1 = dn_dry * (P_total / T) + dn_wet * (P_w / T), where dn_wet = -11.2684e-6
         let (dn_dry, dn_wet) = if is_radio {
-            (77.6890e-6, 71.2952e-6 + 375_463.0e-6 / tdk_ok)
+            (77.6890e-6, -6.3938e-6 + 375_463.0e-6 / tdk_ok)
         } else {
             let wlsq = wl_ok * wl_ok;
             let dry = (287.6155 + 1.62887 / wlsq + 0.01360 / (wlsq * wlsq))
                 * (273.15 / 1013.25)
                 * 1e-6;
-            let wet = 11.2684e-6;
+            let wet = -11.2684e-6;
             (dry, wet)
         };
 
@@ -179,10 +180,10 @@ impl HohenkerkSinclairRefraction {
         let p_eff_dry = p0 + c_w * pw0;
         let p_eff_wet = pw0 * (1.0 + c_w);
 
-        let dn = (dn_dry * p_eff_dry * tt0gm1 + (dn_wet - dn_dry) * p_eff_wet * tt0dm1) / t0;
+        let dn = (dn_dry * p_eff_dry * tt0gm1 + dn_wet * p_eff_wet * tt0dm1) / t0;
         let d_dn_dr = -(alpha / (t0 * t0))
             * ((gamma - 1.0) * dn_dry * p_eff_dry * tt0.powf(gamma - 2.0)
-                + (delta - 1.0) * (dn_wet - dn_dry) * p_eff_wet * tt0.powf(delta - 2.0));
+                + (delta - 1.0) * dn_wet * p_eff_wet * tt0.powf(delta - 2.0));
         (dn, r * d_dn_dr)
     }
 

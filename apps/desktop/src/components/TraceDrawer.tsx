@@ -1,6 +1,19 @@
 import { BookOpen, Cpu } from 'lucide-react';
 import type { Locale, ModelProvenance, TraceStep } from '../types/zij';
 import { STRINGS } from '../i18n/strings';
+import { Num } from './Num';
+import { ExplainTerm } from './ExplainTerm';
+import type { GlossaryId } from '../data/glossary';
+
+const TRACE_KEY_TO_GLOSSARY: Partial<Record<string, GlossaryId>> = {
+  jd_utc: 'jd_utc',
+  tai_minus_utc: 'tai_minus_utc',
+  delta_t: 'delta_t',
+  jd_tt: 'jde_tt',
+  sun_lon: 'ecliptic_longitude',
+  moon_lon: 'ecliptic_longitude',
+  elongation: 'elongation',
+};
 
 interface TraceDrawerProps {
   provenance: ModelProvenance;
@@ -48,28 +61,39 @@ export function TraceDrawer({ provenance, trace, locale }: TraceDrawerProps) {
 
       {/* Step-by-step Table */}
       <div className="divide-y divide-slate-800/50">
-        {trace.map((step) => (
-          <div
-            key={step.key}
-            className="px-5 py-2.5 flex items-center justify-between gap-4 hover:bg-slate-800/25 transition-colors text-xs"
-          >
-            <div className="min-w-0">
-              <div className="text-slate-200 font-medium truncate">{step.label}</div>
-              <div className="text-[11px] font-mono text-slate-500">{step.key}</div>
+        {trace.map((step) => {
+          const glossId = TRACE_KEY_TO_GLOSSARY[step.key];
+          return (
+            <div
+              key={step.key}
+              className="px-5 py-2.5 flex items-center justify-between gap-4 hover:bg-slate-800/25 transition-colors text-xs"
+            >
+              <div className="min-w-0">
+                <div className="text-slate-200 font-medium truncate">
+                  {glossId ? (
+                    <ExplainTerm id={glossId} locale={locale}>
+                      {step.label}
+                    </ExplainTerm>
+                  ) : (
+                    step.label
+                  )}
+                </div>
+                <div className="text-[11px] font-mono text-slate-500">{step.key}</div>
+              </div>
+              <div className="flex items-center gap-3 shrink-0">
+                <Num className="font-mono text-amber-300 font-medium">
+                  {Number.isFinite(step.value) ? step.value.toFixed(6) : '—'}{' '}
+                  <span className="text-slate-400">{step.unit}</span>
+                </Num>
+                {step.citation && (
+                  <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/25 text-[10px] font-mono text-indigo-300">
+                    {step.citation}
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <span className="font-mono text-amber-300 tabular-nums font-medium">
-                {Number.isFinite(step.value) ? step.value.toFixed(6) : '—'}{' '}
-                <span className="text-slate-400">{step.unit}</span>
-              </span>
-              {step.citation && (
-                <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/25 text-[10px] font-mono text-indigo-300">
-                  {step.citation}
-                </span>
-              )}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

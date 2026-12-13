@@ -1,0 +1,324 @@
+//! Islamic Prayer Times solver (`salat`) with full explainable calculation traces.
+
+pub mod city_shift;
+pub mod high_lat;
+pub mod presets;
+
+use crate::ephemeris::EphemerisProvider;
+use crate::error::Result;
+use crate::events::rise_set::{
+    compute_rise_transit_set, BodyKind, EventStatus, RiseTransitSetOptions,
+};
+use crate::events::solver::{apparent_equatorial, brent_root};
+use crate::frames::gast_iau2006;
+use crate::refraction::RefractionModel;
+use crate::salat::city_shift::shifted_observer;
+use crate::salat::high_lat::{resolve_night_fraction_fallback, HighLatitudeMethod};
+use crate::time::{CalendarDate, DeltaTProvider, TimeInstant};
+use crate::topocentric::{equatorial_to_horizontal, geocentric_to_topocentric_equatorial};
+use crate::trace::{ExplainableResult, ModelProvenance, TraceStep};
+use crate::units::{Degrees, JulianDay, ObserverLocation, Radians};
+use serde::{Deserialize, Serialize};
+
+pub use presets::{AsrMadhab, PrayerOffsets, SalatConfig, SalatConvention};
+
+/// Daily Islamic prayer times in fractional local hours `[0, 24)`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PrayerTimes {
+    pub fajr: EventStatus<f64>,
+    pub shurooq: EventStatus<f64>,
+    pub dhuhr: EventStatus<f64>,
+    pub asr: EventStatus<f64>,
+    pub maghrib: EventStatus<f64>,
+    pub isha: EventStatus<f64>,
+    pub high_latitude_fallback_applied: bool,
+}
+
+/// Formats fractional local hours as `HH:MM` using `Accurate Times` `29.5 s` rounding rule
+/// (or exact nearest-minute rounding).
+pub fn format_hh_mm(local_hours: f64) -> String {
+    let total_sec = local_hours.rem_euclid(24.0) * 3600.0;
+    let total_min = ((total_sec + 30.5) / 60.0).floor() as u32 % (24 * 60);
+    format!("{:02}:{:02}", total_min / 60, total_min % 60)
+}
+
+/// Formats fractional local hours as `HH:MM:SS`.
+pub fn format_hh_mm_ss(local_hours: f64) -> String {
+    let total_sec = (local_hours.rem_euclid(24.0) * 3600.0).round() as u32 % 86_400;
+    let h = total_sec / 3600;
+    let m = (total_sec % 3600) / 60;
+    let s = total_sec % 60;
+    format!("{h:02}:{m:02}:{s:02}")
+}
+
+/// Computes the six daily Islamic prayer times with full physical provenance & trace.
+pub fn compute_prayer_times(
+    date: CalendarDate,
+    observer: &ObserverLocation,
+    config: SalatConfig,
+    ephemeris: &dyn EphemerisProvider,
+    delta_t: &dyn DeltaTProvider,
+    refraction: &dyn RefractionModel,
+) -> Result<ExplainableResult<PrayerTimes>> {
+    let (morning_obs, morning_shift_deg) = shifted_observer(observer, true);
+    let (evening_obs, evening_shift_deg) = shifted_observer(observer, false);
+
+    let (fajr_angle, isha_angle, isha_fixed_min) = config.convention.parameters();
+
+    // 1. Sunrise (Shurooq) on morning-shifted observer
+    let rise_opts = RiseTransitSetOptions {
+        target_altitude: None,
+        apply_elevation_dip: config.elevation_affects_rise_set,
+        legacy_dip_formula: config.legacy_dip_formula,
+    };
+    let sun_morning = compute_rise_transit_set(
+        date,
+        BodyKind::Sun,
+        &morning_obs,
+        ephemeris,
+        delta_t,
+        refraction,
+        rise_opts,
+    )?;
+
+    // 2. Dhuhr (Solar Transit) and Maghrib (Sunset) on evening-shifted observer
+    let sun_evening = if morning_shift_deg == evening_shift_deg {
+        sun_morning
+    } else {
+        compute_rise_transit_set(
+            date,
+            BodyKind::Sun,
+            &evening_obs,
+            ephemeris,
+            delta_t,
+            refraction,
+            rise_opts,
+        )?
+    };
+
+    // 3. Fajr twilight on morning-shifted observer
+    let fajr_rts = compute_rise_transit_set(
+        date,
+        BodyKind::Sun,
+        &morning_obs,
+        ephemeris,
+        delta_t,
+        refraction,
+        RiseTransitSetOptions {
+            target_altitude: Some(Degrees(-fajr_angle).to_radians()),
+            apply_elevation_dip: config.elevation_affects_twilight,
+            legacy_dip_formula: config.legacy_dip_formula,
+        },
+    )?;
+
+    // 4. Isha twilight (or fixed minutes after Maghrib for Umm al-Qura)
+    let mut isha_status = if let Some(mins) = isha_fixed_min {
+        match sun_evening.set_local_hours {
+            EventStatus::Occurred(m) => EventStatus::Occurred((m + mins / 60.0).rem_euclid(24.0)),
+            other => other,
+        }
+    } else {
+        compute_rise_transit_set(
+            date,
+            BodyKind::Sun,
+            &evening_obs,
+            ephemeris,
+            delta_t,
+            refraction,
+            RiseTransitSetOptions {
+                target_altitude: Some(Degrees(-isha_angle).to_radians()),
+                apply_elevation_dip: config.elevation_affects_twilight,
+                legacy_dip_formula: config.legacy_dip_formula,
+            },
+        )?
+        .set_local_hours
+    };
+
+    let mut fajr_status = fajr_rts.rise_local_hours;
+    let mut hl_applied = false;
+
+    // 5. High-latitude fallback when Fajr or Isha is missing
+    if (fajr_status.occurred().is_none() || isha_status.occurred().is_none())
+        && config.high_latitude != HighLatitudeMethod::None
+    {
+        match config.high_latitude {
+            HighLatitudeMethod::NearestLatitudeMwl2009 { reference_lat_deg } => {
+                let sign = if observer.latitude.0 >= 0.0 { 1.0 } else { -1.0 };
+                let mut ref_m = morning_obs.clone();
+                ref_m.latitude = Degrees(sign * reference_lat_deg.abs());
+                let mut ref_e = evening_obs.clone();
+                ref_e.latitude = Degrees(sign * reference_lat_deg.abs());
+
+                if fajr_status.occurred().is_none() {
+                    let rf = compute_rise_transit_set(
+                        date,
+                        BodyKind::Sun,
+                        &ref_m,
+                        ephemeris,
+                        delta_t,
+                        refraction,
+                        RiseTransitSetOptions {
+                            target_altitude: Some(Degrees(-fajr_angle).to_radians()),
+                            apply_elevation_dip: config.elevation_affects_twilight,
+                            legacy_dip_formula: config.legacy_dip_formula,
+                        },
+                    )?;
+                    if rf.rise_local_hours.occurred().is_some() {
+                        fajr_status = rf.rise_local_hours;
+                        hl_applied = true;
+                    }
+                }
+                if isha_status.occurred().is_none() && isha_fixed_min.is_none() {
+                    let ri = compute_rise_transit_set(
+                        date,
+                        BodyKind::Sun,
+                        &ref_e,
+                        ephemeris,
+                        delta_t,
+                        refraction,
+                        RiseTransitSetOptions {
+                            target_altitude: Some(Degrees(-isha_angle).to_radians()),
+                            apply_elevation_dip: config.elevation_affects_twilight,
+                            legacy_dip_formula: config.legacy_dip_formula,
+                        },
+                    )?;
+                    if ri.set_local_hours.occurred().is_some() {
+                        isha_status = ri.set_local_hours;
+                        hl_applied = true;
+                    }
+                }
+            }
+            other => {
+                if let (Some(sh), Some(mg)) = (
+                    sun_morning.rise_local_hours.occurred(),
+                    sun_evening.set_local_hours.occurred(),
+                ) {
+                    if let Some((f_fb, i_fb)) =
+                        resolve_night_fraction_fallback(other, sh, mg, fajr_angle, isha_angle)
+                    {
+                        if fajr_status.occurred().is_none() {
+                            fajr_status = EventStatus::Occurred(f_fb);
+                            hl_applied = true;
+                        }
+                        if isha_status.occurred().is_none() {
+                            isha_status = EventStatus::Occurred(i_fb);
+                            hl_applied = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 6. Asr prayer: shadow_factor + tan(|phi - dec_noon|), solved dynamically in the afternoon
+    let (asr_status, asr_target_deg) = compute_asr(
+        date,
+        &evening_obs,
+        sun_evening.transit_local_hours.occurred(),
+        sun_evening.set_local_hours.occurred(),
+        config.asr_madhab,
+        ephemeris,
+        delta_t,
+        refraction,
+    )?;
+
+    // Apply manual minute offsets
+    let apply_off = |st: EventStatus<f64>, min: f64| match st {
+        EventStatus::Occurred(h) => EventStatus::Occurred((h + min / 60.0).rem_euclid(24.0)),
+        other => other,
+    };
+
+    let prayers = PrayerTimes {
+        fajr: apply_off(fajr_status, config.offsets.fajr_min),
+        shurooq: apply_off(sun_morning.rise_local_hours, config.offsets.shurooq_min),
+        dhuhr: apply_off(sun_evening.transit_local_hours, config.offsets.dhuhr_min),
+        asr: apply_off(asr_status, config.offsets.asr_min),
+        maghrib: apply_off(sun_evening.set_local_hours, config.offsets.maghrib_min),
+        isha: apply_off(isha_status, config.offsets.isha_min),
+        high_latitude_fallback_applied: hl_applied,
+    };
+
+    let noon_jd = CalendarDate::new(date.year, date.month, date.day, 12.0)?.to_jd();
+    let dt_sec = delta_t.delta_t(noon_jd).0;
+    let horiz_r_arcmin = refraction
+        .refraction_from_apparent(Radians(0.0), observer)
+        .to_degrees()
+        .0
+        * 60.0;
+
+    let prov = ModelProvenance {
+        ephemeris: ephemeris.name().to_string(),
+        delta_t: delta_t.name().to_string(),
+        frame: "IAU-2006-2000B-WGS84".to_string(),
+        refraction: refraction.name().to_string(),
+    };
+
+    let mut trace = vec![
+        TraceStep::new("delta_t_sec", "Delta T (TT - UT1)", dt_sec, "s").with_citation(delta_t.name()),
+        TraceStep::new("horizon_refraction_arcmin", "Horizon Atmospheric Refraction", horiz_r_arcmin, "arcmin")
+            .with_citation(refraction.name()),
+        TraceStep::new("fajr_angle_deg", "Fajr Solar Depression Angle", fajr_angle, "deg"),
+        TraceStep::new("isha_angle_deg", "Isha Solar Depression Angle", isha_angle, "deg"),
+        TraceStep::new("asr_target_alt_deg", "Asr Target Solar Altitude", asr_target_deg, "deg"),
+    ];
+    if morning_shift_deg != 0.0 || evening_shift_deg != 0.0 {
+        trace.push(TraceStep::new(
+            "city_shift_morning_deg",
+            "Morning Longitude Shift (City Diameter)",
+            morning_shift_deg,
+            "deg",
+        ));
+    }
+
+    Ok(ExplainableResult::new(prayers, prov).with_trace(trace))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn compute_asr(
+    date: CalendarDate,
+    observer: &ObserverLocation,
+    dhuhr_h: Option<f64>,
+    maghrib_h: Option<f64>,
+    madhab: AsrMadhab,
+    ephemeris: &dyn EphemerisProvider,
+    delta_t: &dyn DeltaTProvider,
+    refraction: &dyn RefractionModel,
+) -> Result<(EventStatus<f64>, f64)> {
+    let Some(t_noon) = dhuhr_h else {
+        return Ok((EventStatus::None, 0.0));
+    };
+    let midnight_local = CalendarDate::new(date.year, date.month, date.day, 0.0)?;
+    let jd0_ut = JulianDay(midnight_local.to_jd().0 - observer.utc_offset_hours / 24.0);
+    let phi = observer.latitude.to_radians().0;
+    let k = madhab.shadow_factor();
+
+    let eval_asr_diff = |local_h: f64| -> Result<(f64, f64)> {
+        let jd_ut = JulianDay(jd0_ut.0 + local_h / 24.0);
+        let inst = TimeInstant::from_ut1(jd_ut, delta_t);
+        let gast = gast_iau2006(inst.jd_ut1, inst.jd_tt);
+        let geo = apparent_equatorial(ephemeris, BodyKind::Sun, inst.jd_tt)?;
+        let topo = geocentric_to_topocentric_equatorial(geo, gast, observer);
+        let hz = equatorial_to_horizontal(topo, gast, observer);
+        let app_alt = refraction.geometric_to_apparent(hz.altitude, observer).0;
+
+        // Target apparent altitude: arccot(k + tan(|phi - dec|))
+        let target = (1.0 / (k + (phi - topo.dec.0).abs().tan())).atan();
+        Ok((app_alt - target, target.to_degrees()))
+    };
+
+    let t_end = maghrib_h.unwrap_or((t_noon + 11.5).min(23.9));
+    let (v_start, target_deg) = eval_asr_diff(t_noon)?;
+    let (v_end, _) = eval_asr_diff(t_end)?;
+    if v_start >= 0.0 && v_end <= 0.0 {
+        if let Some(root) = brent_root(
+            |x| eval_asr_diff(x).map(|(d, _)| d).unwrap_or(0.0),
+            t_noon,
+            t_end,
+            1e-8,
+            60,
+        ) {
+            return Ok((EventStatus::Occurred(root), target_deg));
+        }
+    }
+    Ok((EventStatus::None, target_deg))
+}
