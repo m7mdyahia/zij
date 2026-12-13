@@ -157,6 +157,54 @@ npm run tauri build
 
 ---
 
+## Special Thanks & Acknowledgments
+
+Many thanks to the **[Islamic Crescents' Observation Project (ICOP)](https://astronomycenter.net/icop.html)** and the **[International Astronomy Center (IAC)](https://astronomycenter.net/)** — led by **Eng. Mohammad Shawkat Odeh** — for their years of pioneering work in Islamic astronomy:
+
+- **Inspiration & Pioneering Software:** **[Accurate Times](https://astronomycenter.net/accut.html)** has served as a true pioneer and benchmark for accurate prayer-time, crescent visibility, eclipse, and telescope-pointing calculations. Project Zij exists in gratitude to that legacy and aims to carry those ideals forward on a modern, open, cross-platform foundation.
+- **Open Research & Papers:** Thank you for curating and sharing the rich archive of Islamic astronomy research papers and PDFs at [astronomycenter.net/paper.html](https://astronomycenter.net/paper.html).
+- **Observational Datasets:** Thank you to ICOP and the worldwide community of volunteer crescent observers whose sighting records and reports ([astronomycenter.net/record.html](https://astronomycenter.net/record.html) / `icop-crescent-results/`) make empirical validation of visibility criteria possible.
+
+---
+
+## External Data Sources, Attributions & Scientific References
+
+Project Zij builds on public astronomical data products, international standards, open cartography, and published scientific literature. All external datasets, specifications, and papers remain the property of their respective authors and organizations.
+
+### Ephemeris, Earth Orientation & Geodesy Data
+- **NASA JPL Planetary & Lunar Ephemerides (`DE421`, `DE440s` SPK `.bsp`):** Courtesy of NASA/JPL-Caltech Navigation and Ancillary Information Facility (NAIF) — [naif.jpl.nasa.gov](https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/).
+- **NASA JPL Horizons System API:** Used for optional live verification against JPL's observer ephemeris server (`ssd.jpl.nasa.gov/api/horizons.api`) — [ssd.jpl.nasa.gov/horizons](https://ssd.jpl.nasa.gov/horizons/).
+- **IERS Bulletin A (`finals2000A.all`) & Bulletin C (Leap Seconds):** International Earth Rotation and Reference Systems Service / U.S. Naval Observatory — [iers.org](https://www.iers.org/) & [maia.usno.navy.mil](https://maia.usno.navy.mil/ser7/finals2000A.all).
+- **ΔT Polynomial Expressions:** Espenak, F., & Meeus, J. (2006), *Five Millennium Canon of Solar Eclipses* — [eclipse.gsfc.nasa.gov](https://eclipse.gsfc.nasa.gov/SEcat5/deltatpoly.html).
+- **WGS84 Reference Ellipsoid:** National Geospatial-Intelligence Agency (NGA) World Geodetic System 1984 standard.
+
+### Standards & Fundamental Astronomy Models
+- **IAU 2006 / 2000B Precession–Nutation, ERA/GAST & Atmospheric Refraction (`iauRefro`):** Standards of Fundamental Astronomy (SOFA) / International Astronomical Union — [iausofa.org](https://www.iausofa.org/).
+- **Hohenkerk & Sinclair (1985):** *The Computation of Angular Atmospheric Refraction at Large Zenith Angles*, HM Nautical Almanac Office Technical Note No. 63 — [astro.ukho.gov.uk](https://astro.ukho.gov.uk/data/tn/naotn63.pdf).
+- **Jean Meeus:** *Astronomical Algorithms* (2nd ed., Willmann-Bell) — used for the built-in analytic ephemeris fallback and verification references.
+
+### Cartography & Map Data
+- **World Coastlines (`apps/desktop/src/data/world-110m.json`):** Derived from **Natural Earth** 1:110m Land polygons (**Public Domain**) — [naturalearthdata.com](https://www.naturalearthdata.com/).
+
+### Islamic Astronomy Criteria, Domain References & Research Papers
+- **Accurate Times (Mohammad Shawkat Odeh / International Astronomy Center — IAC):** Used strictly as a domain specification and regression benchmark (`docs/spec/`, `tests/golden/accurate_times/`). Research papers and PDFs linked inside the in-app glossary are hosted by the [International Astronomy Center (`astronomycenter.net`)](https://astronomycenter.net/paper.html) — all copyrights remain with their respective authors and publishers.
+- **Odeh, M. S. (2004/2006):** *New Criterion for Lunar Crescent Visibility*, *Experimental Astronomy* 18, 39–64.
+- **Yallop, B. D. (1997):** *A Method for Predicting the First Sighting of the New Crescent Moon*, HM Nautical Almanac Office Technical Note No. 69.
+- **Caldwell, J. A. R., & Laney, C. D. (2001):** *First Visibility of the Lunar Crescent*, South African Astronomical Observatory (SAAO).
+- **MABIMS (2021) & Umm al-Qura:** Regional *Imkanur-Rukyat* and calendar rules as published by their respective authorities.
+- **ICOP Crescent Observation Dataset (`icop-crescent-results/`):** Compiled by the Islamic Crescents' Observation Project / International Astronomy Center.
+
+### Classical Astronomical Heritage
+- Mathematical formulations draw upon the enduring scientific tradition of classical Islamic astronomers, including **Al-Biruni** (*Al-Qanun al-Mas'udi*, *Tahdid Nihayat al-Amakin*), **Ibn al-Shatir** (*Al-Zij al-Jadid*), **Al-Battani**, **Ibn al-Haytham** (*Kitab al-Manazir*), and **Nasir al-Din al-Tusi**.
+
+---
+
 ## License
 
-Dual-licensed under **MIT** or **Apache-2.0**.
+Unless otherwise noted above for third-party data, research papers, and specifications, **Project Zij's source code and original documentation** are licensed under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** license.
+
+[![License: CC BY 4.0](https://img.shields.io/badge/License-CC_BY_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by/4.0/)
+
+You are free to share and adapt the code for any purpose, even commercially, provided you give appropriate credit to **Project Zij**, provide a link to the license, and indicate if changes were made. See [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/) for the full legal text.
+
+> *Note: External datasets (NASA JPL, IERS, Natural Earth), linked scientific papers, and third-party open-source dependencies (Rust crates / npm packages) are governed by their own respective licenses and copyright notices.*
