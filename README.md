@@ -54,8 +54,7 @@
 ```text
 .
 ├── Cargo.toml                         # Rust workspace root (zij-core, zij-cli, zij-legacy-compat)
-├── PLAN.md                            # Original modernization & reverse-engineering roadmap
-├── project_zij_master_plan.md         # Master architectural plan for Project Zij
+├── PLAN.md                            # Master architectural plan for Project Zij
 ├── crates/
 │   ├── zij-core/                      # Pure-Rust, zero-UI, WASM-clean calculation engine
 │   │   └── src/
