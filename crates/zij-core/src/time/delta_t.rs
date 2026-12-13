@@ -256,8 +256,19 @@ impl DeltaTProvider for IersBulletinADeltaT {
         }
         let first = self.entries[0];
         let last = self.entries[self.entries.len() - 1];
-        if jd_ut.0 < first.jd || jd_ut.0 > last.jd {
-            return EspenakMeeusDeltaT.delta_t(jd_ut);
+        if jd_ut.0 < first.jd {
+            let em_first = EspenakMeeusDeltaT.delta_t(JulianDay(first.jd)).0;
+            let offset_first = first.delta_t_sec - em_first;
+            let years_before = (first.jd - jd_ut.0) / 365.25;
+            let decay = (-years_before / 50.0).exp();
+            return DeltaTSeconds(EspenakMeeusDeltaT.delta_t(jd_ut).0 + offset_first * decay);
+        }
+        if jd_ut.0 > last.jd {
+            let em_last = EspenakMeeusDeltaT.delta_t(JulianDay(last.jd)).0;
+            let offset_last = last.delta_t_sec - em_last;
+            let years_past = (jd_ut.0 - last.jd) / 365.25;
+            let decay = (-years_past / 50.0).exp();
+            return DeltaTSeconds(EspenakMeeusDeltaT.delta_t(jd_ut).0 + offset_last * decay);
         }
 
         let idx = self.entries.partition_point(|e| e.jd <= jd_ut.0);
@@ -291,7 +302,7 @@ mod tests {
         assert!((dt1 - 75.7).abs() < 0.06, "got {dt1}");
 
         // visib.out: JD 2461473.16650 -> 75.81 s
-        let dt2 = EspenakMeeusDeltaT.delta_t(JulianDay(2_461_473.16650)).0;
+        let dt2 = EspenakMeeusDeltaT.delta_t(JulianDay(2_461_473.166_50)).0;
         assert!((dt2 - 75.81).abs() < 0.01, "got {dt2}");
 
         // mresults.out: 11/07/2022 -> 73.0 s

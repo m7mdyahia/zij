@@ -1,10 +1,10 @@
-# Phase 1.4.1 — Time Scales, Delta T, Sidereal Time & Calendar Specification
+# Time Scales, Delta T, Sidereal Time & Calendar Specification
 
-All formulas and constants below were extracted directly from Ghidra-decompiled native x86 functions of `C:\Accurate Times\accu.exe` (`MSVBVM60.DLL`).
+Formulated from Meeus *Astronomical Algorithms* (Chapters 7, 12), Espenak & Meeus (2006) *Five Millennium Canon of Solar Eclipses*, IERS Bulletin A / SOFA, and Fliegel & Van Flandern (1968).
 
 ---
 
-## 1. Calendar Date → Julian Day (`modjul` / `FUN_00491c10`)
+## 1. Calendar Date → Julian Day
 
 Implements **Jean Meeus, *Astronomical Algorithms*, Chapter 7**:
 
@@ -13,7 +13,7 @@ Given `(year, month, day, hour)`:
 2. If $\text{month} \in \{1, 2\}$:
    - $Y = \text{year} - 1$, $M = \text{month} + 12$
    - Else: $Y = \text{year}$, $M = \text{month}$
-3. Gregorian calendar check (cutoff `1582-10-15`, hex `0x62e`, `10`, `0xf`):
+3. Gregorian calendar check (cutoff `1582-10-15`):
    - If $(Y, M, d)$ is strictly after `1582-10-15` (i.e. $Y > 1582$, or $Y = 1582 \land M > 10$, or $Y = 1582 \land M = 10 \land d > 15$):
      $$A = \lfloor Y / 100 \rfloor, \quad B = 2 - A + \lfloor A / 4 \rfloor$$
    - Else (Julian calendar): $B = 0$
@@ -22,7 +22,7 @@ Given `(year, month, day, hour)`:
 
 ---
 
-## 2. Julian Day → Calendar Date (`modjuc` / `FUN_00492170`)
+## 2. Julian Day → Calendar Date
 
 Implements **Meeus, Chapter 7** inverse conversion:
 
@@ -41,13 +41,12 @@ Given $\text{JD}$:
 
 ---
 
-## 3. Delta T ($\Delta T = \text{TDT} - \text{UT}$) (`moddeltat` / `FUN_004c9070`)
+## 3. Delta T ($\Delta T = \text{TDT} - \text{UT}$)
 
-Implements **Espenak & Meeus (2006), *Five Millennium Canon of Solar Eclipses*** polynomial expressions verbatim, returning $\Delta T$ in **days** ($\Delta T_{\text{days}} = \Delta T_{\text{sec}} / 86400.0$).
+Implements **Espenak & Meeus (2006), *Five Millennium Canon of Solar Eclipses*** polynomial expressions verbatim, returning $\Delta T$ in **days** ($\Delta T_{\text{days}} = \Delta T_{\text{sec}} / 86400.0$) as an offline/historical fallback alongside the **IERS Bulletin A** table in `zij_core::time::delta_t`.
 
 ### Decimal Year from JD
 $$y = \frac{\text{JD} - 1721057}{365.2425}$$
-*(Hex constant `0x1a42e1` = `1721057`.)*
 
 ### Piecewise Polynomials ($\Delta T$ in seconds)
 
@@ -76,11 +75,10 @@ $$y = \frac{\text{JD} - 1721057}{365.2425}$$
 
 ---
 
-## 4. Greenwich Apparent Sidereal Time (`modsiderial` / `FUN_004b96d0`)
+## 4. Greenwich Apparent Sidereal Time (Meeus Ch. 12 / IAU 2006 ERA+GAST)
 
-Implements **Meeus, Chapter 12**:
-1. Calls `modobliquity` (`FUN_004b9cb0`) for true obliquity $\varepsilon$ and nutation in longitude $\Delta\psi$.
-2. Calls `moddeltat` (`FUN_004c9070`); when input is in Dynamical Time (TDT), subtracts $\Delta T_{\text{days}}$ to obtain $\text{JD}_{\text{UT}}$.
+1. Computes true obliquity $\varepsilon$ and nutation in longitude $\Delta\psi$.
+2. Converts Dynamical Time (TT/TDT) to $\text{JD}_{\text{UT}}$ via $\Delta T$.
 3. $T = (\text{JD}_{\text{UT}} - 2451545.0) / 36525.0$
 4. Mean Sidereal Time at Greenwich (degrees):
    $$\theta_0 = 280.46061837 + 360.98564736629 \cdot (\text{JD}_{\text{UT}} - 2451545.0) + 0.000387933 \cdot T^2 - \frac{T^3}{38710000.0}$$
@@ -89,7 +87,7 @@ Implements **Meeus, Chapter 12**:
 
 ---
 
-## 5. Hijri–Gregorian Tabular Conversion (`moddateconv` / `FUN_0050d8f0`)
+## 5. Hijri–Gregorian Tabular Conversion
 
 Implements the **Fliegel & Van Flandern (1968) / Kuwaiti tabular Islamic calendar** algorithm (`GtoH` mode):
 
@@ -109,7 +107,7 @@ Month names (1–12):
 
 ---
 
-## 6. Summer Time / DST Rule (`modsummer` / `FUN_00522090`)
+## 6. Summer Time / DST Rule
 
 Given current date $D = (\text{year}, m, d)$ and configured DST window $[S, E]$ for the same year:
 - If DST is disabled → returns `0` hours.

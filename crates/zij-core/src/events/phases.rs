@@ -17,7 +17,7 @@ use std::f64::consts::PI;
 /// Mean synodic month in days.
 const SYNODIC_MONTH: f64 = 29.530_588_861;
 /// Reference J2000 New Moon JDE (2000-01-06 18:14 TT).
-const J2000_NEW_MOON_JDE: f64 = 2_451_550.2597;
+const J2000_NEW_MOON_JDE: f64 = 2_451_550.259_7;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LunarPhaseKind {
@@ -94,30 +94,51 @@ pub fn find_lunar_phase_near(
         Ok(d)
     };
 
-    // Bracket +/- 2.5 days around approx_jd_ut in 0.5-day steps
-    let mut bracket = None;
-    let start = approx_jd_ut.0 - 2.5;
+    // Bracket +/- 16.0 days around approx_jd_ut in 0.5-day steps, selecting the closest crossing
+    let mut best_bracket: Option<(f64, f64, f64)> = None;
+    let start = approx_jd_ut.0 - 16.0;
     let mut prev_t = start;
     let mut prev_v = signed_diff(prev_t)?;
-    for step in 1..=10 {
+    for step in 1..=64 {
         let t = start + (step as f64) * 0.5;
         let v = signed_diff(t)?;
         if prev_v <= 0.0 && v >= 0.0 && (v - prev_v) < PI {
-            bracket = Some((prev_t, t));
-            break;
+            let dist = ((0.5 * (prev_t + t)) - approx_jd_ut.0).abs();
+            if best_bracket.is_none_or(|(_, _, bd)| dist < bd) {
+                best_bracket = Some((prev_t, t, dist));
+            }
         }
         prev_t = t;
         prev_v = v;
     }
 
-    let (a, b) = bracket.ok_or_else(|| {
+    let (a, b, _) = best_bracket.ok_or_else(|| {
         ZijError::NonConvergence(format!(
             "failed to bracket lunar phase {:?} near JD {:.3}",
             kind, approx_jd_ut.0
         ))
     })?;
 
-    let root_ut = brent_root(|x| signed_diff(x).unwrap_or(0.0), a, b, 1e-8, 60).ok_or_else(|| {
+    let mut eval_err: Option<ZijError> = None;
+    let root_ut = brent_root(
+        |x| match signed_diff(x) {
+            Ok(val) => val,
+            Err(e) => {
+                if eval_err.is_none() {
+                    eval_err = Some(e);
+                }
+                f64::NAN
+            }
+        },
+        a,
+        b,
+        1e-8,
+        60,
+    );
+    if let Some(err) = eval_err {
+        return Err(err);
+    }
+    let root_ut = root_ut.ok_or_else(|| {
         ZijError::NonConvergence(format!("Brent solver failed for lunar phase {:?}", kind))
     })?;
 

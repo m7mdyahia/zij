@@ -4,6 +4,7 @@ export type NavSection =
   | 'dashboard'
   | 'salat'
   | 'hilal'
+  | 'hijri'
   | 'qiblah'
   | 'sun_path_3d'
   | 'eclipse_telescope'
@@ -40,6 +41,8 @@ export interface ObserverConfig {
   longitudeDeg: number;
   elevationM: number;
   utcOffsetHours: number;
+  timezoneIana?: string;
+  reverseGeocodeLocation?: boolean;
   cityDiameterKm: number;
   cityShiftMode: CityShiftMode;
   pressureMbar: number;
@@ -142,6 +145,7 @@ export interface CrescentVisibility {
   moon_event_local_hours: number | null;
   best_time_local_hours: number | null;
   moon_age_hours: number | null;
+  topocentric_moon_age_hours: number | null;
   lag_minutes: number | null;
   best_time_arcv_deg: number;
   best_time_daz_deg: number;
@@ -153,11 +157,25 @@ export interface CrescentVisibility {
   moon_sd_arcmin: number;
   moon_hp_arcmin: number;
   moon_distance_km: number;
+  geocentric_arcv_deg: number;
+  geocentric_daz_deg: number;
+  geocentric_arcl_deg: number;
+  geocentric_width_arcmin: number;
+  geocentric_moon_alt_deg: number;
+  geocentric_moon_sd_arcmin: number;
+  sunset_moon_alt_deg: number;
+  sunset_arcl_deg: number;
+  geocentric_sunset_moon_alt_deg: number;
+  geocentric_sunset_arcl_deg: number;
   odeh: CriterionVerdict;
   yallop: CriterionVerdict;
   saao: CriterionVerdict;
   mabims: CriterionVerdict;
   umm_al_qura: CriterionVerdict;
+  geocentric_odeh: CriterionVerdict;
+  geocentric_yallop: CriterionVerdict;
+  geocentric_saao: CriterionVerdict;
+  geocentric_mabims: CriterionVerdict;
 }
 
 export interface FastWorldMapResponse {
@@ -167,8 +185,12 @@ export interface FastWorldMapResponse {
   kind: string;
   /** Encoded VisibilityCategory codes: 0=Impossible, 1=NotVisible, 2=OpticalAidOnly, 3=OpticalOrNakedEye, 4=NakedEyePerfect, 5=EasilyNakedEye, 6=Unknown */
   zones: number[];
-  /** Continuous criterion metric (V for Odeh, q for Yallop, etc.); -999.0 means N/A */
+  /** Continuous criterion metric (V for Odeh, q for Yallop, etc.); < -9000 means Unknown */
   metrics: number[];
+  /** Continuous optical margin for SAAO; mirrors metrics for other criteria */
+  auxMetrics: number[];
+  /** Continuous lag/age feasibility margin in minutes (>0 feasible, <=0 Impossible, < -9000 Unknown) */
+  feasibility: number[];
   computeMs: number;
 }
 
@@ -355,4 +377,66 @@ export interface SystemLocationResponse {
   accuracyM: number;
   source: string;
   label: string | null;
+}
+
+export type HijriCalendarMethod =
+  | 'TabularApproximate'
+  | 'CrescentVisibility'
+  | 'UnifiedHijriEastern'
+  | 'UnifiedHijriWestern'
+  | 'UmmAlQura';
+
+export interface HijriDate {
+  year: number;
+  month: number;
+  day: number;
+  monthNameEn: string;
+  monthNameAr: string;
+  weekdayEn: string;
+  weekdayAr: string;
+  monthLength: number;
+}
+
+export interface GregorianCivilDate {
+  year: number;
+  month: number;
+  day: number;
+  weekdayEn: string;
+  weekdayAr: string;
+}
+
+export interface HijriMethodResult {
+  method: HijriCalendarMethod;
+  hijri: HijriDate;
+  gregorian: GregorianCivilDate;
+  conjunctionUtc: string | null;
+  monthStartGregorian: string;
+  noteEn: string;
+  noteAr: string;
+}
+
+export interface HijriConversionComparison {
+  inputGregorian: GregorianCivilDate;
+  results: HijriMethodResult[];
+}
+
+export interface DualCalendarDay {
+  gregorianYear: number;
+  gregorianMonth: number;
+  gregorianDay: number;
+  weekdayIndex: number;
+  hijriYear: number;
+  hijriMonth: number;
+  hijriDay: number;
+  hijriMonthNameEn: string;
+  hijriMonthNameAr: string;
+}
+
+export interface DualMonthGrid {
+  gregorianYear: number;
+  gregorianMonth: number;
+  method: HijriCalendarMethod;
+  hijriHeaderEn: string;
+  hijriHeaderAr: string;
+  days: DualCalendarDay[];
 }

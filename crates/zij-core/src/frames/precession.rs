@@ -115,6 +115,27 @@ pub fn gast_iau2006(jd_ut1: JulianDay, jde_tt: JulianDay) -> Radians {
     Radians((gmst + eq_equinoxes).rem_euclid(2.0 * PI))
 }
 
+/// Transforms True-of-Date (`JNow`) equatorial coordinates back to `GCRS/J2000.0` using
+/// the exact transpose of the IAU 2006/2000B precession-nutation-bias matrix (`iauPnm06a`).
+pub fn true_of_date_to_j2000_iau2006(
+    eq_jnow: EquatorialCoords,
+    jde: JulianDay,
+) -> EquatorialCoords {
+    let pnm_t = pnm_iau2006_2000b(jde).transpose();
+    let v_jnow = eq_jnow.to_cartesian();
+    EquatorialCoords::from_cartesian(pnm_t.mul_vec(v_jnow))
+}
+
+/// Transforms `GCRS/J2000.0` equatorial coordinates to True-of-Date (`JNow`) using
+/// the IAU 2006/2000B precession-nutation-bias matrix (`iauPnm06a`).
+pub fn j2000_to_true_of_date_iau2006(
+    eq_j2000: EquatorialCoords,
+    jde: JulianDay,
+) -> EquatorialCoords {
+    let pnm = pnm_iau2006_2000b(jde);
+    EquatorialCoords::from_cartesian(pnm.mul_vec(eq_j2000.to_cartesian()))
+}
+
 /// Rigorous IAU 1976 equatorial precession from J2000.0 to epoch `jde` (Meeus Ch. 21).
 pub fn j2000_to_jnow_equatorial(eq_j2000: EquatorialCoords, jde: JulianDay) -> EquatorialCoords {
     let t = jde.centuries_since_j2000();
@@ -195,7 +216,7 @@ mod tests {
             dec: Radians(-0.345678),
             distance_km: 384_400.0,
         };
-        let jde = JulianDay(2_461_473.1665);
+        let jde = JulianDay(2_461_473.166_5);
         let jnow = j2000_to_jnow_equatorial(eq, jde);
         let back = jnow_to_j2000_equatorial(jnow, jde);
         assert!((back.ra.0 - eq.ra.0).abs() < 1e-11);

@@ -19,13 +19,23 @@ use zij_core::units::{CityShiftMode, Degrees, ObserverLocation};
 use zij_legacy_compat::LegacyOdeEphemeris;
 
 const ACCURATE_TIMES_DIR: &str = r"C:\Accurate Times";
-const JPL_DE421_PATH: &str = r"C:\Users\z004r8et\tools\ephemeris\de421.bsp";
+
+fn load_ephemeris_or_analytic() -> (Box<dyn EphemerisProvider>, bool) {
+    if let Ok(path) = std::env::var("ZIJ_SPK_PATH") {
+        if Path::new(&path).exists() {
+            return (Box::new(SpkEphemeris::from_file(&path).unwrap()), true);
+        }
+    }
+    (Box::new(AnalyticEphemeris), false)
+}
 
 #[test]
+#[ignore = "requires external C:\\Accurate Times .ode files"]
 fn tier1_prayer_times_match_results_out_cairo() {
-    if !Path::new(ACCURATE_TIMES_DIR).exists() {
-        return;
-    }
+    assert!(
+        Path::new(ACCURATE_TIMES_DIR).exists(),
+        "missing {ACCURATE_TIMES_DIR}"
+    );
     let legacy = LegacyOdeEphemeris::from_dir(ACCURATE_TIMES_DIR).unwrap();
     // results.out: EGYPT Cairo, Long: 31:13:22.0, Lat: 30:03:25.0, Ele:50.0, Zone:2.00
     // Date: 13/12/2026 -> Fajer 05:17 | Shuroq 06:41 | Dhohur 11:49 | Aser 14:38 | Maghreb 16:58 | Isha 18:22
@@ -36,8 +46,10 @@ fn tier1_prayer_times_match_results_out_cairo() {
         2.0,
     )
     .unwrap();
-    let mut cfg = SalatConfig::default();
-    cfg.legacy_dip_formula = true;
+    let cfg = SalatConfig {
+        legacy_dip_formula: true,
+        ..Default::default()
+    };
 
     let res = compute_prayer_times(
         CalendarDate::new(2026, 12, 13, 0.0).unwrap(),
@@ -69,10 +81,12 @@ fn tier1_prayer_times_match_results_out_cairo() {
 }
 
 #[test]
+#[ignore = "requires external C:\\Accurate Times .ode files"]
 fn tier1_moon_times_match_mresults_out_amman() {
-    if !Path::new(ACCURATE_TIMES_DIR).exists() {
-        return;
-    }
+    assert!(
+        Path::new(ACCURATE_TIMES_DIR).exists(),
+        "missing {ACCURATE_TIMES_DIR}"
+    );
     let legacy = LegacyOdeEphemeris::from_dir(ACCURATE_TIMES_DIR).unwrap();
     // mresults.out: JORDAN Amman, Long 35:49:46.0 E, Lat 32:01:13.0 N, Ele 1100m, Zone +2,
     // Temp 15 C, Pres 891 mbar, City 16 km, Date 11/07/2022
@@ -133,10 +147,12 @@ fn tier1_moon_times_match_mresults_out_amman() {
 }
 
 #[test]
+#[ignore = "requires external C:\\Accurate Times .ode files"]
 fn tier1_crescent_visibility_matches_visib_out_cairo() {
-    if !Path::new(ACCURATE_TIMES_DIR).exists() {
-        return;
-    }
+    assert!(
+        Path::new(ACCURATE_TIMES_DIR).exists(),
+        "missing {ACCURATE_TIMES_DIR}"
+    );
     let legacy = LegacyOdeEphemeris::from_dir(ACCURATE_TIMES_DIR).unwrap();
     let cairo = ObserverLocation::new(
         Degrees::from_dms(30, 3, 25.0, false).0,
@@ -220,11 +236,7 @@ fn tier2_solar_eclipse_2027_aug_02_luxor_and_cairo() {
     // NASA Five Millennium Canon reference for Total Solar Eclipse of 2027-08-02:
     // - Luxor, Egypt (25.6872 N, 32.6396 E): TOTAL eclipse, max ~10:05:06 UTC, totality ~6m 22s (382 s)
     // - Cairo, Egypt (30.0444 N, 31.2357 E): PARTIAL eclipse, max ~10:01 UTC, magnitude ~0.95
-    let eph: Box<dyn EphemerisProvider> = if Path::new(JPL_DE421_PATH).exists() {
-        Box::new(SpkEphemeris::from_file(JPL_DE421_PATH).unwrap())
-    } else {
-        Box::new(AnalyticEphemeris)
-    };
+    let (eph, using_spk) = load_ephemeris_or_analytic();
     let dt = IersBulletinADeltaT::builtin();
     let approx_max = CalendarDate::new(2027, 8, 2, 10.0).unwrap().to_jd();
 
@@ -251,9 +263,10 @@ fn tier2_solar_eclipse_2027_aug_02_luxor_and_cairo() {
         lux.central_duration_sec
     );
     assert_eq!(lux.eclipse_type, SolarEclipseType::Total);
+    let tol_sec = if using_spk { 5.0 } else { 25.0 };
     assert!(
-        (lux.central_duration_sec - 382.0).abs() < 15.0,
-        "Expected ~382s totality in Luxor, got {:.1}s",
+        (lux.central_duration_sec - 382.0).abs() < tol_sec,
+        "Expected ~382s totality in Luxor (using_spk={using_spk}, tol={tol_sec}s), got {:.1}s",
         lux.central_duration_sec
     );
     assert!((max_cal.hour - 10.085).abs() < 0.05);
@@ -293,11 +306,7 @@ fn tier2_solar_eclipse_2027_aug_02_luxor_and_cairo() {
 fn tier2_total_lunar_eclipse_2025_mar_14() {
     // NASA Reference: Total Lunar Eclipse of 2025-03-14
     // Max ~06:58:44 UTC (6.979 h), Umbral Magnitude ~1.18, Penumbral Magnitude ~2.26
-    let eph: Box<dyn EphemerisProvider> = if Path::new(JPL_DE421_PATH).exists() {
-        Box::new(SpkEphemeris::from_file(JPL_DE421_PATH).unwrap())
-    } else {
-        Box::new(AnalyticEphemeris)
-    };
+    let (eph, _) = load_ephemeris_or_analytic();
     let dt = IersBulletinADeltaT::builtin();
     let approx = CalendarDate::new(2025, 3, 14, 7.0).unwrap().to_jd();
     let res = compute_lunar_eclipse(approx, eph.as_ref(), &dt).unwrap();

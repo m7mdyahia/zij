@@ -1,7 +1,7 @@
 //! Sun and Moon rise, upper transit (culmination), set, and twilight solver.
 
 use crate::ephemeris::EphemerisProvider;
-use crate::error::Result;
+use crate::error::{Result, ZijError};
 use crate::events::solver::{apparent_equatorial, brent_root};
 use crate::frames::gast_iau2006;
 use crate::refraction::{horizon_dip_legacy, horizon_dip_spherical, RefractionModel};
@@ -74,7 +74,7 @@ pub struct RiseTransitSet {
     pub set_jd_ut: Option<JulianDay>,
 }
 
-/// Computes local rise, upper transit, and set times for `body` on `date` (local civil date).
+/// Computes local rise, upper transit, and set times for `body` on `date` over `[0h, 24h]` local time.
 pub fn compute_rise_transit_set(
     date: CalendarDate,
     body: BodyKind,
@@ -83,6 +83,24 @@ pub fn compute_rise_transit_set(
     delta_t: &dyn DeltaTProvider,
     refraction: &dyn RefractionModel,
     opts: RiseTransitSetOptions,
+) -> Result<RiseTransitSet> {
+    compute_rise_transit_set_window(date, body, observer, ephemeris, delta_t, refraction, opts, 0.0, 24.0)
+}
+
+/// Computes rise, upper transit, and set times for `body` within a custom local-hour window
+/// `[window_start_h, window_end_h]` relative to midnight of `date` (e.g., `[12.0, 36.0]` for Isha
+/// so post-midnight evening twilight crossings belong to tonight rather than last night).
+#[allow(clippy::too_many_arguments)]
+pub fn compute_rise_transit_set_window(
+    date: CalendarDate,
+    body: BodyKind,
+    observer: &ObserverLocation,
+    ephemeris: &dyn EphemerisProvider,
+    delta_t: &dyn DeltaTProvider,
+    refraction: &dyn RefractionModel,
+    opts: RiseTransitSetOptions,
+    window_start_h: f64,
+    window_end_h: f64,
 ) -> Result<RiseTransitSet> {
     // Local midnight 00:00 in UT
     let midnight_local = CalendarDate::new(date.year, date.month, date.day, 0.0)?;
@@ -139,38 +157,96 @@ pub fn compute_rise_transit_set(
         Ok(h)
     };
 
-    // Sample 25 hourly points (0..=24h)
-    let mut ys = [0.0_f64; 25];
-    let mut lhas = [0.0_f64; 25];
+    // Sample at 30-minute intervals across [window_start_h, window_end_h]
+    let span_h = (window_end_h - window_start_h).max(1.0);
+    let n_steps = ((span_h * 2.0).round() as usize).max(2);
+    let dt_h = span_h / (n_steps as f64);
+
+    let mut ys = Vec::with_capacity(n_steps + 1);
+    let mut lhas = Vec::with_capacity(n_steps + 1);
     let mut min_y = f64::INFINITY;
     let mut max_y = f64::NEG_INFINITY;
-    for i in 0..=24 {
-        let h = i as f64;
-        ys[i] = eval_alt_diff(h)?;
-        lhas[i] = eval_lha(h)?;
-        min_y = min_y.min(ys[i]);
-        max_y = max_y.max(ys[i]);
+    for i in 0..=n_steps {
+        let h = window_start_h + (i as f64) * dt_h;
+        let y = eval_alt_diff(h)?;
+        let lha = eval_lha(h)?;
+        ys.push(y);
+        lhas.push(lha);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
     }
 
     let mut rise_h: Option<f64> = None;
     let mut set_h: Option<f64> = None;
     let mut transit_h: Option<f64> = None;
+    let mut eval_err: Option<ZijError> = None;
 
-    for i in 0..24 {
-        let h0 = i as f64;
-        let h1 = (i + 1) as f64;
+    for i in 0..n_steps {
+        let h0 = window_start_h + (i as f64) * dt_h;
+        let h1 = window_start_h + ((i + 1) as f64) * dt_h;
 
         // Rising crossing: y <= 0 -> y > 0
         if rise_h.is_none() && ys[i] <= 0.0 && ys[i + 1] > 0.0 {
-            rise_h = brent_root(|x| eval_alt_diff(x).unwrap_or(0.0), h0, h1, 1e-8, 60);
+            rise_h = brent_root(
+                |x| match eval_alt_diff(x) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        if eval_err.is_none() {
+                            eval_err = Some(e);
+                        }
+                        f64::NAN
+                    }
+                },
+                h0,
+                h1,
+                1e-8,
+                60,
+            );
+            if let Some(e) = eval_err.take() {
+                return Err(e);
+            }
         }
         // Setting crossing: y >= 0 -> y < 0
         if set_h.is_none() && ys[i] >= 0.0 && ys[i + 1] < 0.0 {
-            set_h = brent_root(|x| eval_alt_diff(x).unwrap_or(0.0), h0, h1, 1e-8, 60);
+            set_h = brent_root(
+                |x| match eval_alt_diff(x) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        if eval_err.is_none() {
+                            eval_err = Some(e);
+                        }
+                        f64::NAN
+                    }
+                },
+                h0,
+                h1,
+                1e-8,
+                60,
+            );
+            if let Some(e) = eval_err.take() {
+                return Err(e);
+            }
         }
         // Upper transit: Local Hour Angle crosses 0 from negative to positive (without wrapping at +/- pi)
         if transit_h.is_none() && lhas[i] <= 0.0 && lhas[i + 1] > 0.0 && (lhas[i + 1] - lhas[i]) < PI {
-            transit_h = brent_root(|x| eval_lha(x).unwrap_or(0.0), h0, h1, 1e-9, 60);
+            transit_h = brent_root(
+                |x| match eval_lha(x) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        if eval_err.is_none() {
+                            eval_err = Some(e);
+                        }
+                        f64::NAN
+                    }
+                },
+                h0,
+                h1,
+                1e-9,
+                60,
+            );
+            if let Some(e) = eval_err.take() {
+                return Err(e);
+            }
         }
     }
 
@@ -192,9 +268,9 @@ pub fn compute_rise_transit_set(
     };
 
     Ok(RiseTransitSet {
-        rise_local_hours: rise_h.map_or(fallback_status, EventStatus::Occurred),
-        transit_local_hours: transit_h.map_or(EventStatus::None, EventStatus::Occurred),
-        set_local_hours: set_h.map_or(fallback_status, EventStatus::Occurred),
+        rise_local_hours: rise_h.map_or(fallback_status, |h| EventStatus::Occurred(h.rem_euclid(24.0))),
+        transit_local_hours: transit_h.map_or(EventStatus::None, |h| EventStatus::Occurred(h.rem_euclid(24.0))),
+        set_local_hours: set_h.map_or(fallback_status, |h| EventStatus::Occurred(h.rem_euclid(24.0))),
         rise_jd_ut: rise_h.map(|h| JulianDay(jd0_ut.0 + h / 24.0)),
         transit_jd_ut: transit_h.map(|h| JulianDay(jd0_ut.0 + h / 24.0)),
         set_jd_ut: set_h.map(|h| JulianDay(jd0_ut.0 + h / 24.0)),

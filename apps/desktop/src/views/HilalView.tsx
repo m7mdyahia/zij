@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Crosshair, Globe, MapPin, RefreshCw, X } from 'lucide-react';
+import {
+  Crosshair,
+  Globe,
+  MapPin,
+  RefreshCw,
+  RotateCcw,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { fetchHilal, fetchHilalWorldMap } from '../services/zijBridge';
 import worldLandRingsRaw from '../data/world-110m.json';
 import type {
   CrescentVisibility,
+  DualCalendarDay,
   ExplainableResult,
   FastWorldMapResponse,
   Locale,
@@ -14,6 +24,7 @@ import { Num } from '../components/Num';
 import { ExplainTerm } from '../components/ExplainTerm';
 import { TraceDrawer } from '../components/TraceDrawer';
 import { CrescentCriterionExplainer } from '../components/CrescentCriterionExplainer';
+import { DualCalendarPicker } from '../components/DualCalendarPicker';
 import type { GlossaryId } from '../data/glossary';
 
 interface HilalViewProps {
@@ -27,8 +38,26 @@ const CRITERIA = ['Odeh', 'Yallop', 'SAAO', 'MABIMS', 'UmmAlQura'] as const;
 
 const MAP_GRID_W = 360;
 const MAP_GRID_H = 120;
-const CANVAS_W = 1080;
-const CANVAS_H = 360;
+const CANVAS_W = 1440;
+const CANVAS_H = 480;
+
+function localTodayIso(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function parseStrictIsoDate(iso: string): [number, number, number] | null {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const da = Number(m[3]);
+  if (mo < 1 || mo > 12 || da < 1 || da > 31) return null;
+  return [y, mo, da];
+}
 
 /** Zone codes from FastWorldMapResponse:
  * 0=Impossible, 1=NotVisible, 2=OpticalAidOnly, 3=OpticalOrNakedEye,
@@ -227,13 +256,13 @@ function classifyContinuousMetric(criterion: string, m: number): number | null {
   return null;
 }
 
-/** Sample interpolated zone & metric at any (lon, lat) in [-180,180] x [-60,60] */
+/** Sample interpolated zone, feasibility, & metric at any (lon, lat) in [-180,180] x [-60,60] */
 function sampleMapAt(
   mapData: FastWorldMapResponse,
   lon: number,
   lat: number,
 ): { zoneCode: number; category: VisibilityCategory; metric: number | null } {
-  const { width: gw, height: gh, zones, metrics, criterion } = mapData;
+  const { width: gw, height: gh, zones, metrics, auxMetrics, feasibility, criterion } = mapData;
   const gx = ((lon + 180) / 360) * gw - 0.5;
   const gy = ((60 - lat) / 120) * gh - 0.5;
 
@@ -253,14 +282,31 @@ function sampleMapAt(
   const m10 = metrics[i10];
   const m01 = metrics[i01];
   const m11 = metrics[i11];
+  const f00 = feasibility?.[i00] ?? (zones[i00] === 0 ? -1 : 1);
+  const f10 = feasibility?.[i10] ?? (zones[i10] === 0 ? -1 : 1);
+  const f01 = feasibility?.[i01] ?? (zones[i01] === 0 ? -1 : 1);
+  const f11 = feasibility?.[i11] ?? (zones[i11] === 0 ? -1 : 1);
 
-  const allValid = m00 > -900 && m10 > -900 && m01 > -900 && m11 > -900;
+  const allValid =
+    m00 > -9000 && m10 > -9000 && m01 > -9000 && m11 > -9000 &&
+    f00 > -9000 && f10 > -9000 && f01 > -9000 && f11 > -9000;
+
   if (allValid) {
+    const fVal =
+      (1 - fx) * (1 - fy) * f00 +
+      fx * (1 - fy) * f10 +
+      (1 - fx) * fy * f01 +
+      fx * fy * f11;
     const m =
       (1 - fx) * (1 - fy) * m00 +
       fx * (1 - fy) * m10 +
       (1 - fx) * fy * m01 +
       fx * fy * m11;
+
+    if (fVal <= 0) {
+      return { zoneCode: 0, category: 'Impossible', metric: m };
+    }
+
     const zClass = classifyContinuousMetric(criterion, m);
     if (zClass !== null) {
       return {
@@ -269,14 +315,24 @@ function sampleMapAt(
         metric: m,
       };
     }
-    const nx = ((Math.round(gx) % gw) + gw) % gw;
-    const ny = Math.max(0, Math.min(gh - 1, Math.round(gy)));
-    const zc = zones[ny * gw + nx] ?? 6;
-    return {
-      zoneCode: zc,
-      category: ZONE_CODE_TO_CATEGORY[zc] ?? 'Unknown',
-      metric: m,
-    };
+
+    if (criterion.toLowerCase() === 'saao' && auxMetrics && auxMetrics.length === metrics.length) {
+      const a00 = auxMetrics[i00];
+      const a10 = auxMetrics[i10];
+      const a01 = auxMetrics[i01];
+      const a11 = auxMetrics[i11];
+      const auxM =
+        (1 - fx) * (1 - fy) * a00 +
+        fx * (1 - fy) * a10 +
+        (1 - fx) * fy * a01 +
+        fx * fy * a11;
+      const zc = m >= 0 ? 5 : auxM >= 0 ? 2 : 1;
+      return {
+        zoneCode: zc,
+        category: ZONE_CODE_TO_CATEGORY[zc] ?? 'Unknown',
+        metric: m,
+      };
+    }
   }
 
   const nx = ((Math.round(gx) % gw) + gw) % gw;
@@ -287,7 +343,7 @@ function sampleMapAt(
   return {
     zoneCode: zc,
     category: ZONE_CODE_TO_CATEGORY[zc] ?? 'Unknown',
-    metric: rawM > -900 ? rawM : null,
+    metric: rawM > -9000 ? rawM : null,
   };
 }
 
@@ -309,9 +365,10 @@ interface PinnedInspection {
 }
 
 export function HilalView({ locale, observer }: HilalViewProps) {
-  const [dateStr, setDateStr] = useState('2027-03-08');
+  const [dateStr, setDateStr] = useState(localTodayIso);
   const [criterion, setCriterion] = useState<string>('Odeh');
   const [waxing, setWaxing] = useState(true);
+  const [frame, setFrame] = useState<'topocentric' | 'geocentric'>('topocentric');
   const [result, setResult] = useState<ExplainableResult<CrescentVisibility> | null>(null);
   const [mapData, setMapData] = useState<FastWorldMapResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -320,41 +377,115 @@ export function HilalView({ locale, observer }: HilalViewProps) {
 
   const [hover, setHover] = useState<HoverReadout | null>(null);
   const [pinned, setPinned] = useState<PinnedInspection | null>(null);
+  const [selectedHijri, setSelectedHijri] = useState<DualCalendarDay | null>(null);
 
+  // Interactive zoom & pan state for the world map (normalized pan in [0, 1 - 1/zoom])
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+
+  const mapViewportRef = useRef<HTMLDivElement>(null);
   const baseCanvasRef = useRef<HTMLCanvasElement>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement>(null);
   const mapReqSeqRef = useRef(0);
+  const localReqSeqRef = useRef(0);
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
+  const dragRef = useRef<{
+    active: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    startPanX: number;
+    startPanY: number;
+  }>({ active: false, moved: false, startX: 0, startY: 0, startPanX: 0, startPanY: 0 });
+
+  zoomRef.current = zoom;
+  panRef.current = pan;
+
+  const clampPan = useCallback((x: number, y: number, z: number) => {
+    const maxPan = Math.max(0, 1 - 1 / z);
+    return {
+      x: Math.max(0, Math.min(maxPan, x)),
+      y: Math.max(0, Math.min(maxPan, y)),
+    };
+  }, []);
+
+  const zoomAt = useCallback(
+    (nextZoomRaw: number, focusViewX = 0.5, focusViewY = 0.5) => {
+      const prevZ = zoomRef.current;
+      const prevP = panRef.current;
+      const nextZ = Math.max(1, Math.min(8, Math.round(nextZoomRaw * 100) / 100));
+      const mapX = prevP.x + focusViewX / prevZ;
+      const mapY = prevP.y + focusViewY / prevZ;
+      const nextPan = clampPan(mapX - focusViewX / nextZ, mapY - focusViewY / nextZ, nextZ);
+      setZoom(nextZ);
+      setPan(nextPan);
+    },
+    [clampPan],
+  );
+
+  // Attach non-passive wheel listener to zoom map cleanly without scrolling page
+  useEffect(() => {
+    const el = mapViewportRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const vx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const vy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+      const factor = e.deltaY < 0 ? 1.25 : 0.8;
+      zoomAt(zoomRef.current * factor, vx, vy);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [zoomAt]);
 
   const loadLocal = useCallback(async () => {
+    const parsed = parseStrictIsoDate(dateStr);
+    if (!parsed) {
+      setError(locale === 'en' ? 'Please enter a valid date (YYYY-MM-DD).' : 'يرجى إدخال تاريخ صحيح.');
+      return;
+    }
+    const [y, m, d] = parsed;
+    const seq = ++localReqSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const [y, m, d] = dateStr.split('-').map(Number);
       const res = await fetchHilal({
-        year: y || 2027,
-        month: m || 3,
-        day: d || 8,
+        year: y,
+        month: m,
+        day: d,
         waxing,
         observer,
       });
-      setResult(res);
+      if (seq === localReqSeqRef.current) {
+        setResult(res);
+      }
     } catch (e) {
-      setError(String(e));
+      if (seq === localReqSeqRef.current) {
+        setError(String(e));
+      }
     } finally {
-      setLoading(false);
+      if (seq === localReqSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [dateStr, waxing, observer]);
+  }, [dateStr, waxing, observer, locale]);
 
   const loadWorldMap = useCallback(async () => {
+    const parsed = parseStrictIsoDate(dateStr);
+    if (!parsed) return;
+    const [y, m, d] = parsed;
     const seq = ++mapReqSeqRef.current;
     setMapLoading(true);
     setError(null);
     try {
-      const [y, m, d] = dateStr.split('-').map(Number);
       const grid = await fetchHilalWorldMap({
-        year: y || 2027,
-        month: m || 3,
-        day: d || 8,
+        year: y,
+        month: m,
+        day: d,
         waxing,
         criterion,
         width: MAP_GRID_W,
@@ -419,9 +550,9 @@ export function HilalView({ locale, observer }: HilalViewProps) {
     }
     ctx.fill();
 
-    // 3. Smooth bilinearly-interpolated crescent visibility overlay
+    // 3. Smooth bilinearly-interpolated crescent visibility overlay & sub-pixel anti-aliased contours
     if (mapData) {
-      const { width: gw, height: gh, zones, metrics, criterion: crit } = mapData;
+      const { width: gw, height: gh, zones, metrics, auxMetrics, feasibility, criterion: crit } = mapData;
       const offscreen = document.createElement('canvas');
       offscreen.width = cw;
       offscreen.height = ch;
@@ -429,11 +560,13 @@ export function HilalView({ locale, observer }: HilalViewProps) {
       if (octx) {
         const img = octx.createImageData(cw, ch);
         const data = img.data;
+        const critLow = crit.toLowerCase();
+        const isSaao = critLow === 'saao' && auxMetrics && auxMetrics.length === metrics.length;
         const isContinuous =
-          crit.toLowerCase() === 'odeh' ||
-          crit.toLowerCase() === 'yallop' ||
-          crit.toLowerCase() === 'mabims' ||
-          crit.toLowerCase() === 'ummalqura';
+          critLow === 'odeh' ||
+          critLow === 'yallop' ||
+          critLow === 'mabims' ||
+          critLow === 'ummalqura';
 
         for (let py = 0; py < ch; py++) {
           const gy = ((py + 0.5) / ch) * gh - 0.5;
@@ -461,26 +594,59 @@ export function HilalView({ locale, observer }: HilalViewProps) {
             const m10 = metrics[i10];
             const m01 = metrics[i01];
             const m11 = metrics[i11];
+            const f00 = feasibility?.[i00] ?? (zones[i00] === 0 ? -1 : 1);
+            const f10 = feasibility?.[i10] ?? (zones[i10] === 0 ? -1 : 1);
+            const f01 = feasibility?.[i01] ?? (zones[i01] === 0 ? -1 : 1);
+            const f11 = feasibility?.[i11] ?? (zones[i11] === 0 ? -1 : 1);
 
             let r: number;
             let g: number;
             let b: number;
             let a: number;
 
-            if (isContinuous && m00 > -900 && m10 > -900 && m01 > -900 && m11 > -900) {
-              const m =
-                oneMinusFx * oneMinusFy * m00 +
-                fx * oneMinusFy * m10 +
-                oneMinusFx * fy * m01 +
-                fx * fy * m11;
-              const zc = classifyContinuousMetric(crit, m) ?? 6;
-              const rgba = ZONE_RGBA[zc] ?? ZONE_RGBA[6];
-              r = rgba[0];
-              g = rgba[1];
-              b = rgba[2];
-              a = rgba[3];
+            const allValid =
+              m00 > -9000 && m10 > -9000 && m01 > -9000 && m11 > -9000 &&
+              f00 > -9000 && f10 > -9000 && f01 > -9000 && f11 > -9000;
+
+            if (allValid && (isContinuous || isSaao)) {
+              const w00 = oneMinusFx * oneMinusFy;
+              const w10 = fx * oneMinusFy;
+              const w01 = oneMinusFx * fy;
+              const w11 = fx * fy;
+
+              const fVal = w00 * f00 + w10 * f10 + w01 * f01 + w11 * f11;
+              const m = w00 * m00 + w10 * m10 + w01 * m01 + w11 * m11;
+
+              let visZone = 6;
+              if (isContinuous) {
+                visZone = classifyContinuousMetric(crit, m) ?? 6;
+              } else {
+                const auxM = w00 * auxMetrics[i00] + w10 * auxMetrics[i10] + w01 * auxMetrics[i01] + w11 * auxMetrics[i11];
+                visZone = m >= 0 ? 5 : auxM >= 0 ? 2 : 1;
+              }
+
+              const visRgba = ZONE_RGBA[visZone] ?? ZONE_RGBA[6];
+              const impRgba = ZONE_RGBA[0];
+
+              if (fVal <= -0.15) {
+                r = impRgba[0];
+                g = impRgba[1];
+                b = impRgba[2];
+                a = impRgba[3];
+              } else if (fVal >= 0.15) {
+                r = visRgba[0];
+                g = visRgba[1];
+                b = visRgba[2];
+                a = visRgba[3];
+              } else {
+                // Smooth sub-pixel anti-aliased transition across Lag/Age == 0 boundary
+                const t = (fVal + 0.15) / 0.3;
+                r = impRgba[0] + (visRgba[0] - impRgba[0]) * t;
+                g = impRgba[1] + (visRgba[1] - impRgba[1]) * t;
+                b = impRgba[2] + (visRgba[2] - impRgba[2]) * t;
+                a = impRgba[3] + (visRgba[3] - impRgba[3]) * t;
+              }
             } else {
-              // Smooth bilinear RGBA blend across discrete / impossible / SAAO boundaries
               const c00 = ZONE_RGBA[zones[i00]] ?? ZONE_RGBA[6];
               const c10 = ZONE_RGBA[zones[i10]] ?? ZONE_RGBA[6];
               const c01 = ZONE_RGBA[zones[i01]] ?? ZONE_RGBA[6];
@@ -613,7 +779,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
     }
   }, [mapData, observer.latitudeDeg, observer.longitudeDeg, observer.name]);
 
-  // Render 60fps crosshair + pinned target reticle on overlay canvas
+  // Render 60fps crosshair + pinned target reticle on overlay canvas (in zoomed/panned viewport space)
   useEffect(() => {
     const canvas = overlayCanvasRef.current;
     if (!canvas) return;
@@ -626,25 +792,29 @@ export function HilalView({ locale, observer }: HilalViewProps) {
 
     // Pinned point target marker
     if (pinned) {
-      const px = ((pinned.lon + 180) / 360) * cw;
-      const py = ((60 - pinned.lat) / 120) * ch;
-      ctx.save();
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(px, py, 7, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = '#e0f2fe';
-      ctx.beginPath();
-      ctx.arc(px, py, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      const mapNx = (pinned.lon + 180) / 360;
+      const mapNy = (60 - pinned.lat) / 120;
+      const px = (mapNx - pan.x) * zoom * cw;
+      const py = (mapNy - pan.y) * zoom * ch;
+      if (px >= -20 && px <= cw + 20 && py >= -20 && py <= ch + 20) {
+        ctx.save();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     // Active mouse crosshair
     if (hover) {
-      const hx = hover.nx * cw;
-      const hy = hover.ny * ch;
+      const hx = (hover.nx - pan.x) * zoom * cw;
+      const hy = (hover.ny - pan.y) * zoom * ch;
       ctx.save();
       ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
       ctx.lineWidth = 1;
@@ -665,13 +835,51 @@ export function HilalView({ locale, observer }: HilalViewProps) {
       ctx.stroke();
       ctx.restore();
     }
-  }, [hover, pinned]);
+  }, [hover, pinned, zoom, pan]);
+
+  const handleMapMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0) return;
+    dragRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      startPanX: panRef.current.x,
+      startPanY: panRef.current.y,
+    };
+  };
+
+  const handleMapMouseUp = () => {
+    dragRef.current.active = false;
+    setIsDragging(false);
+  };
 
   const handleMapMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+
+    if (dragRef.current.active && zoomRef.current > 1) {
+      const dx = e.clientX - dragRef.current.startX;
+      const dy = e.clientY - dragRef.current.startY;
+      if (!dragRef.current.moved && (Math.abs(dx) > 4 || Math.abs(dy) > 4)) {
+        dragRef.current.moved = true;
+        setIsDragging(true);
+      }
+      if (dragRef.current.moved) {
+        const nextPan = clampPan(
+          dragRef.current.startPanX - dx / (rect.width * zoomRef.current),
+          dragRef.current.startPanY - dy / (rect.height * zoomRef.current),
+          zoomRef.current,
+        );
+        setPan(nextPan);
+        return;
+      }
+    }
+
+    const vx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const vy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const nx = Math.max(0, Math.min(1, panRef.current.x + vx / zoomRef.current));
+    const ny = Math.max(0, Math.min(1, panRef.current.y + vy / zoomRef.current));
     const lon = -180 + nx * 360;
     const lat = 60 - ny * 120;
 
@@ -684,10 +892,16 @@ export function HilalView({ locale, observer }: HilalViewProps) {
   };
 
   const handleMapClick = async (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (dragRef.current.moved) {
+      dragRef.current.moved = false;
+      return;
+    }
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
-    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const vx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const vy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    const nx = Math.max(0, Math.min(1, panRef.current.x + vx / zoomRef.current));
+    const ny = Math.max(0, Math.min(1, panRef.current.y + vy / zoomRef.current));
     const lon = -180 + nx * 360;
     const lat = 60 - ny * 120;
 
@@ -717,16 +931,31 @@ export function HilalView({ locale, observer }: HilalViewProps) {
 
   const v = result?.value;
   const activeCrit = mapData?.criterion ?? criterion;
+  const isGeo = frame === 'geocentric';
+  const isEn = locale === 'en';
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-slate-50">
-            {locale === 'en' ? 'Crescent (Hilal) Visibility & World Map' : 'رؤية الهلال وخريطة العالم'}
-          </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-2xl font-semibold tracking-tight text-slate-50">
+              {locale === 'en' ? 'Crescent (Hilal) Visibility & World Map' : 'رؤية الهلال وخريطة العالم'}
+            </h2>
+            {selectedHijri && (
+              <span className="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-xs font-semibold text-amber-300">
+                {selectedHijri.hijriDay}{' '}
+                {isEn ? selectedHijri.hijriMonthNameEn : selectedHijri.hijriMonthNameAr}{' '}
+                <Num>{selectedHijri.hijriYear}</Num> {isEn ? 'AH' : 'هـ'}
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
-            <span>{locale === 'en' ? 'Topocentric' : 'سطحي'}</span>
+            <ExplainTerm id="topocentric_vs_geocentric" locale={locale}>
+              {isGeo
+                ? isEn ? 'Geocentric' : 'مركزي (من مركز الأرض)'
+                : isEn ? 'Topocentric' : 'سطحي (من سطح الأرض)'}
+            </ExplainTerm>
             <ExplainTerm id="arcv" locale={locale}>ARCV</ExplainTerm>,
             <ExplainTerm id="daz" locale={locale}>DAZ</ExplainTerm>,
             <ExplainTerm id="elongation" locale={locale}>ARCL</ExplainTerm>
@@ -738,12 +967,13 @@ export function HilalView({ locale, observer }: HilalViewProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            dir="ltr"
+          <DualCalendarPicker
             value={dateStr}
-            onChange={(e) => setDateStr(e.target.value)}
-            className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-sm text-slate-100 tabular-nums"
+            onChange={setDateStr}
+            locale={locale}
+            observer={observer}
+            method="UmmAlQura"
+            onSelectedDayInfo={setSelectedHijri}
           />
 
           <div className="inline-flex rounded-xl bg-slate-900 border border-slate-700/80 p-1 text-xs">
@@ -762,6 +992,28 @@ export function HilalView({ locale, observer }: HilalViewProps) {
               }`}
             >
               {locale === 'en' ? 'Waning (Old)' : 'هلال آخر الشهر'}
+            </button>
+          </div>
+
+          {/* Topocentric / Geocentric Switch */}
+          <div className="inline-flex items-center rounded-xl bg-slate-900 border border-slate-700/80 p-1 text-xs">
+            <button
+              onClick={() => setFrame('topocentric')}
+              className={`px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                !isGeo ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title={isEn ? 'Surface of Earth (includes lunar parallax)' : 'سطحي (يشمل اختلاف المنظر القمري)'}
+            >
+              {isEn ? 'Topocentric' : 'سطحي'}
+            </button>
+            <button
+              onClick={() => setFrame('geocentric')}
+              className={`px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                isGeo ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title={isEn ? 'Center of Earth (parallax-free)' : 'مركزي (من مركز الأرض بدون اختلاف منظر)'}
+            >
+              {isEn ? 'Geocentric' : 'مركزي'}
             </button>
           </div>
 
@@ -798,44 +1050,73 @@ export function HilalView({ locale, observer }: HilalViewProps) {
         <>
           {/* Local Metrics Grid */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-            <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80">
+            <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-1">
               <div className="text-slate-400">
-                {waxing
-                  ? locale === 'en' ? 'Sunset / Moonset' : 'غروب الشمس / غروب القمر'
-                  : locale === 'en' ? 'Sunrise / Moonrise' : 'شروق الشمس / شروق القمر'}
+                <ExplainTerm id="sunset_moonset_lag" locale={locale}>
+                  {waxing
+                    ? isEn ? 'Sunset → Moonset' : 'غروب الشمس ← غروب القمر'
+                    : isEn ? 'Moonrise → Sunrise' : 'شروق القمر ← شروق الشمس'}
+                </ExplainTerm>
               </div>
-              <div className="mt-1 font-mono text-sm text-slate-100">
-                <Num>{fmtLocalHours(v.sun_event_local_hours)} / {fmtLocalHours(v.moon_event_local_hours)}</Num>
+              <div className="font-mono text-sm text-slate-100 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span className="text-[11px] text-amber-300/90">
+                  {waxing ? (isEn ? 'Sun' : 'الشمس') : (isEn ? 'Sun' : 'الشمس')}:{' '}
+                  <Num className="text-slate-100">{fmtLocalHours(v.sun_event_local_hours)}</Num>
+                </span>
+                <span className="text-[11px] text-sky-300/90">
+                  {waxing ? (isEn ? 'Moon' : 'القمر') : (isEn ? 'Moon' : 'القمر')}:{' '}
+                  <Num className="text-slate-100">{fmtLocalHours(v.moon_event_local_hours)}</Num>
+                </span>
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80">
-              <div className="text-slate-400">
-                {locale === 'en' ? 'Lag Time / Moon Age' : 'مدة المكث / عمر الهلال'}
+            <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-1">
+              <div className="text-slate-400 flex items-center gap-2">
+                <ExplainTerm id="sunset_moonset_lag" locale={locale}>
+                  {isEn ? 'Lag (Diff)' : 'المكث (الفرق)'}
+                </ExplainTerm>
+                <span>/</span>
+                <ExplainTerm id="moon_age" locale={locale}>
+                  {isEn ? 'Age' : 'العمر'}
+                </ExplainTerm>
               </div>
-              <div className="mt-1 font-mono text-sm text-amber-300">
+              <div className="font-mono text-sm text-amber-300">
                 <Num>
-                  {v.lag_minutes !== null ? `${v.lag_minutes.toFixed(1)} min` : '----'} ·{' '}
-                  {v.moon_age_hours !== null ? `${v.moon_age_hours.toFixed(1)} h` : '----'}
+                  {v.lag_minutes !== null ? `${v.lag_minutes >= 0 ? '+' : ''}${v.lag_minutes.toFixed(1)} min` : '----'} ·{' '}
+                  {(isGeo ? v.moon_age_hours : (v.topocentric_moon_age_hours ?? v.moon_age_hours)) !== null
+                    ? `${(isGeo ? v.moon_age_hours : (v.topocentric_moon_age_hours ?? v.moon_age_hours))!.toFixed(1)} h`
+                    : '----'}
                 </Num>
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80">
-              <div className="text-slate-400">ARCV / DAZ / ARCL</div>
-              <div className="mt-1 font-mono text-sm text-slate-100">
+            <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-1">
+              <div className="text-slate-400 flex items-center gap-1.5">
+                <ExplainTerm id="arcv" locale={locale}>ARCV</ExplainTerm> /{' '}
+                <ExplainTerm id="daz" locale={locale}>DAZ</ExplainTerm> /{' '}
+                <ExplainTerm id="elongation" locale={locale}>ARCL</ExplainTerm>
+              </div>
+              <div className="font-mono text-sm text-slate-100">
                 <Num>
-                  {v.best_time_arcv_deg.toFixed(2)}° / {v.best_time_daz_deg.toFixed(2)}° /{' '}
-                  {v.best_time_arcl_deg.toFixed(2)}°
+                  {(isGeo ? v.geocentric_arcv_deg : v.best_time_arcv_deg).toFixed(2)}° /{' '}
+                  {(isGeo ? v.geocentric_daz_deg : v.best_time_daz_deg).toFixed(2)}° /{' '}
+                  {(isGeo ? v.geocentric_arcl_deg : v.best_time_arcl_deg).toFixed(2)}°
                 </Num>
               </div>
             </div>
-            <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80">
-              <div className="text-slate-400">
-                {locale === 'en' ? 'Width W / Illum / Mag' : 'السمك W / الإضاءة / القدر'}
+            <div className="p-3.5 rounded-xl bg-slate-900/60 border border-slate-800/80 space-y-1">
+              <div className="text-slate-400 flex items-center gap-1.5">
+                <ExplainTerm id="crescent_width" locale={locale}>
+                  {isEn ? 'Width W' : 'السمك W'}
+                </ExplainTerm>
+                <span>/</span>
+                <ExplainTerm id="lunar_semi_diameter" locale={locale}>SD</ExplainTerm>
+                <span>/</span>
+                <span>{isEn ? 'Illum' : 'الإضاءة'}</span>
               </div>
-              <div className="mt-1 font-mono text-sm text-slate-100">
+              <div className="font-mono text-sm text-slate-100">
                 <Num>
-                  {v.best_time_width_arcmin.toFixed(2)}′ · {v.best_time_illumination_pct.toFixed(2)}% ·{' '}
-                  {v.best_time_magnitude.toFixed(2)}
+                  {(isGeo ? v.geocentric_width_arcmin : v.best_time_width_arcmin).toFixed(2)}′ ·{' '}
+                  {(isGeo ? v.geocentric_moon_sd_arcmin : v.moon_sd_arcmin).toFixed(2)}′ ·{' '}
+                  {v.best_time_illumination_pct.toFixed(2)}%
                 </Num>
               </div>
             </div>
@@ -843,7 +1124,13 @@ export function HilalView({ locale, observer }: HilalViewProps) {
 
           {/* 5 Criterion Verdicts (clickable to switch active criterion; info icon next to each name) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            {[v.odeh, v.yallop, v.saao, v.mabims, v.umm_al_qura].map((cv) => {
+            {[
+              isGeo ? v.geocentric_odeh : v.odeh,
+              isGeo ? v.geocentric_yallop : v.yallop,
+              isGeo ? v.geocentric_saao : v.saao,
+              isGeo ? v.geocentric_mabims : v.mabims,
+              v.umm_al_qura,
+            ].map((cv) => {
               const isSelected = cv.criterion.toLowerCase() === criterion.toLowerCase();
               const selectValue =
                 CRITERIA.find((c) => c.toLowerCase() === cv.criterion.toLowerCase()) ?? 'Odeh';
@@ -926,9 +1213,10 @@ export function HilalView({ locale, observer }: HilalViewProps) {
           </div>
         </div>
 
-        {/* Two-Layer Hi-DPI Canvas Viewport (always LTR so pixel X aligns 1:1 with longitude) */}
+        {/* Two-Layer Hi-DPI Zoomable Canvas Viewport (always LTR so pixel X aligns 1:1 with longitude) */}
         <div className="p-4 bg-slate-950/90">
           <div
+            ref={mapViewportRef}
             dir="ltr"
             className="relative w-full max-w-5xl mx-auto rounded-xl overflow-hidden border border-slate-800/90 shadow-inner"
             style={{ aspectRatio: `${CANVAS_W} / ${CANVAS_H}` }}
@@ -938,16 +1226,66 @@ export function HilalView({ locale, observer }: HilalViewProps) {
               width={CANVAS_W}
               height={CANVAS_H}
               className="block w-full h-full select-none"
+              style={{
+                transformOrigin: '0 0',
+                transform: `scale(${zoom}) translate(${-pan.x * 100}%, ${-pan.y * 100}%)`,
+                willChange: 'transform',
+              }}
             />
             <canvas
               ref={overlayCanvasRef}
               width={CANVAS_W}
               height={CANVAS_H}
+              onMouseDown={handleMapMouseDown}
+              onMouseUp={handleMapMouseUp}
               onMouseMove={handleMapMouseMove}
-              onMouseLeave={() => setHover(null)}
+              onMouseLeave={() => {
+                setHover(null);
+                handleMapMouseUp();
+              }}
               onClick={(e) => void handleMapClick(e)}
-              className="absolute inset-0 w-full h-full cursor-crosshair select-none"
+              className={`absolute inset-0 w-full h-full select-none ${
+                isDragging ? 'cursor-grabbing' : zoom > 1 ? 'cursor-grab' : 'cursor-crosshair'
+              }`}
             />
+
+            {/* Floating Map Zoom & Pan Controls */}
+            <div className="absolute top-2.5 right-2.5 flex items-center gap-1 p-1 rounded-xl bg-slate-950/85 backdrop-blur-md border border-slate-700/80 shadow-lg text-slate-200">
+              <button
+                type="button"
+                onClick={() => zoomAt(zoom * 1.4)}
+                disabled={zoom >= 8}
+                className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                title={isEn ? 'Zoom in (mouse wheel)' : 'تكبير (عجلة الفأرة)'}
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <span className="px-1.5 text-[11px] font-mono text-amber-300 min-w-[38px] text-center">
+                {zoom.toFixed(1)}×
+              </span>
+              <button
+                type="button"
+                onClick={() => zoomAt(zoom / 1.4)}
+                disabled={zoom <= 1}
+                className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+                title={isEn ? 'Zoom out' : 'تصغير'}
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              {zoom > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoom(1);
+                    setPan({ x: 0, y: 0 });
+                  }}
+                  className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300 cursor-pointer"
+                  title={isEn ? 'Reset zoom (1×)' : 'إعادة الضبط (1×)'}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
             {mapLoading && (
               <div className="absolute inset-0 bg-slate-950/45 backdrop-blur-[1px] flex items-center justify-center pointer-events-none">
                 <div className="px-4 py-2 rounded-xl bg-slate-900/95 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2 shadow-lg">
@@ -1050,46 +1388,167 @@ export function HilalView({ locale, observer }: HilalViewProps) {
             )}
 
             {pinned.data && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-[11px]">
-                <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
-                  <div className="text-slate-400">{waxing ? (locale === 'en' ? 'Sunset / Moonset' : 'الغروب') : (locale === 'en' ? 'Sunrise / Moonrise' : 'الشروق')}</div>
-                  <div className="mt-0.5 font-mono text-slate-100">
-                    <Num>{fmtLocalHours(pinned.data.sun_event_local_hours)} / {fmtLocalHours(pinned.data.moon_event_local_hours)}</Num>
+              <div className="space-y-2.5">
+                {/* Row 1: Crystal-clear Sunset, Moonset, Lag (Diff), Moon Age & Best Time — each with (i) */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 text-[11px]">
+                  <div className="p-2.5 rounded-lg bg-slate-900/85 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="sunset_moonset_lag" locale={locale}>
+                        {waxing ? (isEn ? 'Sunset' : 'غروب الشمس') : (isEn ? 'Sunrise' : 'شروق الشمس')}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-1 font-mono text-xs font-semibold text-amber-200">
+                      <Num>{fmtLocalHours(pinned.data.sun_event_local_hours)}</Num>
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/85 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="sunset_moonset_lag" locale={locale}>
+                        {waxing ? (isEn ? 'Moonset' : 'غروب القمر') : (isEn ? 'Moonrise' : 'شروق القمر')}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-1 font-mono text-xs font-semibold text-sky-200">
+                      <Num>{fmtLocalHours(pinned.data.moon_event_local_hours)}</Num>
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/85 border border-amber-500/25">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="sunset_moonset_lag" locale={locale}>
+                        {waxing
+                          ? (isEn ? 'Lag (Moonset − Sunset)' : 'المكث (فرق الغروبين)')
+                          : (isEn ? 'Lag (Sunrise − Moonrise)' : 'المكث (فرق الشروقين)')}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-1 font-mono text-xs font-semibold text-amber-300">
+                      <Num>
+                        {pinned.data.lag_minutes !== null
+                          ? `${pinned.data.lag_minutes >= 0 ? '+' : ''}${pinned.data.lag_minutes.toFixed(1)} min`
+                          : '—'}
+                      </Num>
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/85 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="moon_age" locale={locale}>
+                        {isEn ? 'Moon Age' : 'عمر الهلال'}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-1 font-mono text-xs font-semibold text-slate-100">
+                      <Num>
+                        {(isGeo
+                          ? pinned.data.moon_age_hours
+                          : (pinned.data.topocentric_moon_age_hours ?? pinned.data.moon_age_hours)) !== null
+                          ? `${(isGeo
+                              ? pinned.data.moon_age_hours
+                              : (pinned.data.topocentric_moon_age_hours ?? pinned.data.moon_age_hours))!.toFixed(1)} h`
+                          : '—'}
+                      </Num>
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/85 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="sunset_moonset_lag" locale={locale}>
+                        {isEn ? 'Best Time' : 'أفضل وقت للرصد'}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-1 font-mono text-xs font-semibold text-emerald-300">
+                      <Num>{fmtLocalHours(pinned.data.best_time_local_hours)}</Num>
+                    </div>
                   </div>
                 </div>
-                <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
-                  <div className="text-slate-400">{locale === 'en' ? 'Lag / Age' : 'المكث / العمر'}</div>
-                  <div className="mt-0.5 font-mono text-amber-300">
-                    <Num>
-                      {pinned.data.lag_minutes !== null ? `${pinned.data.lag_minutes.toFixed(1)}m` : '—'} ·{' '}
-                      {pinned.data.moon_age_hours !== null ? `${pinned.data.moon_age_hours.toFixed(1)}h` : '—'}
-                    </Num>
+
+                {/* Row 2: Geometry & Verdicts with (i) */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-[11px]">
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="arcv" locale={locale}>
+                        {isEn ? 'ARCV' : 'قوس الرؤية (ARCV)'}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-0.5 font-mono text-slate-100">
+                      <Num>{(isGeo ? pinned.data.geocentric_arcv_deg : pinned.data.best_time_arcv_deg).toFixed(2)}°</Num>
+                    </div>
                   </div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
-                  <div className="text-slate-400">ARCV / DAZ</div>
-                  <div className="mt-0.5 font-mono text-slate-100">
-                    <Num>{pinned.data.best_time_arcv_deg.toFixed(2)}° / {pinned.data.best_time_daz_deg.toFixed(2)}°</Num>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="daz" locale={locale}>
+                        {isEn ? 'DAZ' : 'فرق السمت (DAZ)'}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-0.5 font-mono text-slate-100">
+                      <Num>{(isGeo ? pinned.data.geocentric_daz_deg : pinned.data.best_time_daz_deg).toFixed(2)}°</Num>
+                    </div>
                   </div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
-                  <div className="text-slate-400">ARCL / W</div>
-                  <div className="mt-0.5 font-mono text-slate-100">
-                    <Num>{pinned.data.best_time_arcl_deg.toFixed(2)}° / {pinned.data.best_time_width_arcmin.toFixed(2)}′</Num>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="elongation" locale={locale}>
+                        {isEn ? 'ARCL' : 'الاستطالة (ARCL)'}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-0.5 font-mono text-slate-100">
+                      <Num>{(isGeo ? pinned.data.geocentric_arcl_deg : pinned.data.best_time_arcl_deg).toFixed(2)}°</Num>
+                    </div>
                   </div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
-                  <div className="text-slate-400">{locale === 'en' ? 'Odeh (V)' : 'عودة (V)'}</div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-slate-100">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CATEGORY_HEX[pinned.data.odeh.category] }} />
-                    <Num className="font-mono">{Number.isFinite(pinned.data.odeh.metric) ? pinned.data.odeh.metric.toFixed(2) : '—'}</Num>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="crescent_width" locale={locale}>
+                        {isEn ? 'Width (W)' : 'سمك الهلال (W)'}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-0.5 font-mono text-slate-100">
+                      <Num>{(isGeo ? pinned.data.geocentric_width_arcmin : pinned.data.best_time_width_arcmin).toFixed(3)}′</Num>
+                    </div>
                   </div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
-                  <div className="text-slate-400">{locale === 'en' ? 'Yallop (q)' : 'يالوب (q)'}</div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-slate-100">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: CATEGORY_HEX[pinned.data.yallop.category] }} />
-                    <Num className="font-mono">{Number.isFinite(pinned.data.yallop.metric) ? pinned.data.yallop.metric.toFixed(2) : '—'}</Num>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="odeh_criterion" locale={locale}>
+                        {isEn ? 'Odeh (V)' : 'عودة (V)'}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-slate-100">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor:
+                            CATEGORY_HEX[(isGeo ? pinned.data.geocentric_odeh : pinned.data.odeh).category],
+                        }}
+                      />
+                      <Num className="font-mono">
+                        {Number.isFinite((isGeo ? pinned.data.geocentric_odeh : pinned.data.odeh).metric)
+                          ? (isGeo ? pinned.data.geocentric_odeh : pinned.data.odeh).metric.toFixed(2)
+                          : '—'}
+                      </Num>
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
+                    <div className="text-slate-400">
+                      <ExplainTerm id="yallop_criterion" locale={locale}>
+                        {isEn ? 'Yallop (q)' : 'يالوب (q)'}
+                      </ExplainTerm>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 text-slate-100">
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor:
+                            CATEGORY_HEX[(isGeo ? pinned.data.geocentric_yallop : pinned.data.yallop).category],
+                        }}
+                      />
+                      <Num className="font-mono">
+                        {Number.isFinite((isGeo ? pinned.data.geocentric_yallop : pinned.data.yallop).metric)
+                          ? (isGeo ? pinned.data.geocentric_yallop : pinned.data.yallop).metric.toFixed(2)
+                          : '—'}
+                      </Num>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1109,6 +1568,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
               : observer.name
           }
           waxing={waxing}
+          frame={frame}
           data={(pinned?.data ?? v)!}
         />
       )}

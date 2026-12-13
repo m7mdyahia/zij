@@ -1,12 +1,12 @@
-# Phase 1.4.3e — Telescope Crescent Pointing & Precession Specification
+# Telescope Crescent Pointing & Precession Specification
 
-Extracted directly from `frmtele` (`FUN_0051e340`, `FUN_005216c0`), `modaltazmequa` (`FUN_00522630`), and `modequinox2000` (`FUN_00523390`).
+Formulated from Meeus *Astronomical Algorithms* (Chapters 13, 14, 21, 48) and IAU 2006 / 2000A frame transformations.
 
 ---
 
-## 1. Crescent Limb Offset Calculation (`FUN_0051e340`)
+## 1. Crescent Limb Offset Calculation
 
-1. Compute topocentric Sun and Moon equatorial $(\alpha, \delta)$ and horizontal $(h, A)$ coordinates (`modcorsh`, `modcormh`, `modaltazm`).
+1. Compute topocentric Sun and Moon equatorial $(\alpha, \delta)$ and horizontal $(h, A)$ coordinates.
 2. Guard checks:
    - If Moon altitude $h_m < 0^\circ$ → `"Moon is Below Horizon"` / `"Moon is Invisible"`.
 3. **Position Angle of the Moon's Bright Limb ($\chi$, Meeus eq. 48.5):**
@@ -18,20 +18,19 @@ Extracted directly from `frmtele` (`FUN_0051e340`, `FUN_005216c0`), `modaltazmeq
 6. **Crescent Edge Coordinates:**
    - Shifts from the Moon's center $(h_m, A_m)$ by the Moon's topocentric semi-diameter $s_m$ along $\gamma$ to yield the exact crescent altitude and azimuth $(h_{\text{cres}}, A_{\text{cres}})$.
 7. **Refraction Option (`optref` vs. `optair`):**
-   - **Refracted (`optref`):** Adds atmospheric refraction (`modrefraction` / `FUN_00523150`) to Sun, Moon, and Crescent altitudes before converting back to equatorial coordinates via `modaltazmequa` (`FUN_00522630`).
-   - **Airless (`optair`):** Leaves geometric/airless coordinates untouched (for GoTo telescopes that apply their own internal refraction model).
+   - **Refracted:** Adds atmospheric refraction to Sun, Moon, and Crescent altitudes before converting back to equatorial coordinates.
+   - **Airless:** Leaves geometric/airless coordinates untouched (for GoTo telescopes that apply their own internal refraction model).
 
 ---
 
-## 2. Precession JNow → J2000 (`modequinox2000` / `FUN_00523390`)
+## 2. Precession JNow → J2000
 
-When `optj2000` is selected, precesses equatorial coordinates $(\alpha, \delta)$ from epoch of date (`JNow`) to `J2000.0` using **Meeus, Chapter 21 (rigorous IAU 1976 equatorial precession)**:
+Project Zij uses full **IAU 2006 (P03) + IAU 2000B** GCRS ↔ True-of-Date transforms (`zij_core::frames::true_of_date_to_j2000_iau2006`). For reference, legacy IAU 1976 equatorial precession (Meeus, Chapter 21) uses:
 
 With $t = (2451545.0 - \text{JD}) / 36525.0$ (or $T$ from J2000.0):
 $$\zeta = 2306.2181''\,t + 0.30188''\,t^2 + 0.017998''\,t^3$$
 $$z = 2306.2181''\,t + 1.09468''\,t^2 + 0.018203''\,t^3$$
 $$\theta = 2004.3109''\,t - 0.42665''\,t^2 - 0.041833''\,t^3$$
-*(All 9 coefficients verified verbatim in `0x00523390.c` lines 132–219!)*
 
 $$A = \cos\delta \sin(\alpha + \zeta)$$
 $$B = \cos\theta \cos\delta \cos(\alpha + \zeta) - \sin\theta \sin\delta$$
@@ -40,8 +39,6 @@ $$\alpha_{2000} = \operatorname{atan2}(A, B) + z, \quad \delta_{2000} = \arcsin(
 
 ---
 
-## 3. Crescent Orientation Preview (`FUN_005216c0`)
+## 3. Crescent Orientation Preview
 
-- Quantizes bright-limb orientation angle to 10° steps (`>= 355°` wraps to `"00"`).
-- Appends `"h"` if Horizontal Flip (`chkflph`) is checked and `"v"` if Vertical Flip (`chkflpv`) is checked, loading `images\<deg>[h][v].gif`.
-- In our modern UI, this preview will be rendered dynamically at the exact continuous angle and illuminated fraction using vector SVG/Canvas graphics.
+- Renders the illuminated lunar disk and crescent bright-limb angle dynamically in SVG/Canvas at the exact continuous $\gamma = \chi - q$ orientation, with optional Horizontal/Vertical optical flip toggles.

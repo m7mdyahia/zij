@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
   CheckCircle2,
@@ -41,6 +41,86 @@ function fmtSize(bytes: number | null): string {
 function fmtDate(unixSec: number | null): string {
   if (unixSec === null) return '—';
   return new Date(unixSec * 1000).toISOString().slice(0, 10);
+}
+
+const COMMON_TIMEZONES = [
+  'Fixed',
+  'Africa/Cairo',
+  'Asia/Riyadh',
+  'Asia/Amman',
+  'Asia/Dubai',
+  'Asia/Baghdad',
+  'Asia/Jakarta',
+  'Asia/Kuala_Lumpur',
+  'Asia/Karachi',
+  'Asia/Tehran',
+  'Europe/Istanbul',
+  'Europe/London',
+  'Europe/Paris',
+  'Europe/Berlin',
+  'America/New_York',
+  'America/Chicago',
+  'America/Los_Angeles',
+  'UTC',
+];
+
+function NumericField({
+  label,
+  value,
+  onCommit,
+  step,
+  min,
+  max,
+}: {
+  label: ReactNode;
+  value: number;
+  onCommit: (next: number) => void;
+  step?: string | number;
+  min?: number;
+  max?: number;
+}) {
+  const [draft, setDraft] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(String(value));
+  }, [value, focused]);
+
+  return (
+    <label className="space-y-1">
+      <span className="text-xs text-slate-400">{label}</span>
+      <input
+        type="number"
+        dir="ltr"
+        step={step}
+        min={min}
+        max={max}
+        value={focused ? draft : String(value)}
+        onFocus={() => {
+          setFocused(true);
+          setDraft(String(value));
+        }}
+        onBlur={() => {
+          setFocused(false);
+          const n = Number(draft);
+          if (draft.trim() === '' || !Number.isFinite(n)) {
+            setDraft(String(value));
+          }
+        }}
+        onChange={(e) => {
+          const raw = e.target.value;
+          setDraft(raw);
+          if (raw.trim() === '' || raw === '-' || raw === '.') return;
+          const n = Number(raw);
+          if (!Number.isFinite(n)) return;
+          if (min !== undefined && n < min) return;
+          if (max !== undefined && n > max) return;
+          onCommit(n);
+        }}
+        className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
+      />
+    </label>
+  );
 }
 
 export function SettingsView({
@@ -110,7 +190,9 @@ export function SettingsView({
             : 'إعدادات الراصد والغلاف الجوي والبيانات الرسمية'}
         </h2>
         <p className="text-sm text-slate-400 mt-0.5">
-          All parameters map directly to `zij_core::ObserverLocation`, `AtmosphereParams`, and hot-swappable `AppState`
+          {locale === 'en'
+            ? 'All parameters map directly to `zij_core::ObserverLocation`, `AtmosphereParams`, IANA DST timezone resolution, and persisted local preferences.'
+            : 'ترتبط جميع الإعدادات مباشرة بموقع الراصد ومعاملات الغلاف الجوي والمنطقة الزمنية مع حفظ تلقائي محلي.'}
         </p>
       </div>
 
@@ -158,7 +240,9 @@ export function SettingsView({
                 </span>
               </div>
               <div className="text-slate-400">
-                1550–2650 CE planetary &amp; lunar Chebyshev kernel (~31 MB)
+                {locale === 'en'
+                  ? '1849–2150 CE planetary & lunar Chebyshev kernel (~31 MB)'
+                  : 'أزياج الكواكب والقمر للفترة 1849–2150 م (~31 ميجابايت)'}
               </div>
               <div className="flex items-center justify-between text-[11px] text-slate-400">
                 <span>Size: <Num>{fmtSize(dataStatus.de440s.sizeBytes)}</Num></span>
@@ -250,7 +334,9 @@ export function SettingsView({
       <section className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-amber-300">
-            <ExplainTerm id="wgs84" locale={locale}>Observer Location (WGS84)</ExplainTerm>
+            <ExplainTerm id="wgs84" locale={locale}>
+              {locale === 'en' ? 'Observer Location (WGS84) & Timezone' : 'موقع الراصد (WGS84) والمنطقة الزمنية'}
+            </ExplainTerm>
           </h3>
           <div className="flex items-center gap-2">
             {locationMeta && (
@@ -304,7 +390,9 @@ export function SettingsView({
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
           <label className="space-y-1">
-            <span className="text-xs text-slate-400">Location Name</span>
+            <span className="text-xs text-slate-400">
+              {locale === 'en' ? 'Location Name' : 'اسم الموقع'}
+            </span>
             <input
               type="text"
               value={observer.name}
@@ -312,61 +400,114 @@ export function SettingsView({
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100"
             />
           </label>
-          <label className="space-y-1">
-            <span className="text-xs text-slate-400">Latitude (°N)</span>
-            <input
-              type="number"
-              dir="ltr"
-              step="0.0001"
-              value={observer.latitudeDeg}
-              onChange={(e) => update('latitudeDeg', Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs text-slate-400">Longitude (°E)</span>
-            <input
-              type="number"
-              dir="ltr"
-              step="0.0001"
-              value={observer.longitudeDeg}
-              onChange={(e) => update('longitudeDeg', Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs text-slate-400">Elevation (m)</span>
-            <input
-              type="number"
-              dir="ltr"
-              value={observer.elevationM}
-              onChange={(e) => update('elevationM', Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs text-slate-400">City Diameter (km)</span>
-            <input
-              type="number"
-              dir="ltr"
-              min={0}
-              value={observer.cityDiameterKm}
-              onChange={(e) => update('cityDiameterKm', Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
-            />
-          </label>
+          <NumericField
+            label={locale === 'en' ? 'Latitude (°N)' : 'خط العرض (° شمالاً)'}
+            value={observer.latitudeDeg}
+            step="0.0001"
+            min={-90}
+            max={90}
+            onCommit={(n) => update('latitudeDeg', n)}
+          />
+          <NumericField
+            label={locale === 'en' ? 'Longitude (°E)' : 'خط الطول (° شرقاً)'}
+            value={observer.longitudeDeg}
+            step="0.0001"
+            min={-180}
+            max={180}
+            onCommit={(n) => update('longitudeDeg', n)}
+          />
+          <NumericField
+            label={locale === 'en' ? 'Elevation (m)' : 'الارتفاع عن سطح البحر (متر)'}
+            value={observer.elevationM}
+            min={-500}
+            max={9000}
+            onCommit={(n) => update('elevationM', n)}
+          />
           <label className="space-y-1">
             <span className="text-xs text-slate-400">
-              <ExplainTerm id="city_shift" locale={locale}>City Shift Mode</ExplainTerm>
+              {locale === 'en' ? 'Time Zone (IANA · Auto DST)' : 'المنطقة الزمنية (توقيت صيفي تلقائي)'}
+            </span>
+            <select
+              value={
+                COMMON_TIMEZONES.includes(observer.timezoneIana ?? 'Fixed')
+                  ? (observer.timezoneIana ?? 'Fixed')
+                  : '__custom__'
+              }
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v !== '__custom__') update('timezoneIana', v);
+              }}
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100"
+            >
+              <option value="Fixed">
+                {locale === 'en' ? 'Fixed UTC Offset (No DST)' : 'فرق توقيت ثابت (بدون توقيت صيفي)'}
+              </option>
+              {COMMON_TIMEZONES.filter((z) => z !== 'Fixed').map((z) => (
+                <option key={z} value={z}>{z}</option>
+              ))}
+              {observer.timezoneIana && !COMMON_TIMEZONES.includes(observer.timezoneIana) && (
+                <option value="__custom__">{observer.timezoneIana}</option>
+              )}
+            </select>
+          </label>
+          <NumericField
+            label={
+              observer.timezoneIana && observer.timezoneIana !== 'Fixed'
+                ? locale === 'en'
+                  ? 'Fallback UTC Offset (h)'
+                  : 'فرق التوقيت الاحتياطي (ساعة)'
+                : locale === 'en'
+                  ? 'UTC Offset (Hours)'
+                  : 'فرق التوقيت عن غرينتش (ساعة)'
+            }
+            value={observer.utcOffsetHours}
+            step="0.25"
+            min={-12}
+            max={14}
+            onCommit={(n) => update('utcOffsetHours', n)}
+          />
+          <NumericField
+            label={locale === 'en' ? 'City Diameter (km)' : 'قطر المدينة (كم)'}
+            value={observer.cityDiameterKm}
+            min={0}
+            max={200}
+            onCommit={(n) => update('cityDiameterKm', n)}
+          />
+          <label className="space-y-1">
+            <span className="text-xs text-slate-400">
+              <ExplainTerm id="city_shift" locale={locale}>
+                {locale === 'en' ? 'City Shift Mode' : 'نمط إزاحة قطر المدينة'}
+              </ExplainTerm>
             </span>
             <select
               value={observer.cityShiftMode}
               onChange={(e) => update('cityShiftMode', e.target.value as CityShiftMode)}
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100"
             >
-              <option value="CenterSymmetric">CenterSymmetric (±D/2 — Modern Default)</option>
-              <option value="WestEdgeLegacy">WestEdgeLegacy (+D Morning — AT Parity)</option>
+              <option value="CenterSymmetric">
+                {locale === 'en'
+                  ? 'CenterSymmetric (±D/2 — Modern Default)'
+                  : 'متناظر حول المركز (±D/2 — الافتراضي)'}
+              </option>
+              <option value="WestEdgeLegacy">
+                {locale === 'en'
+                  ? 'WestEdgeLegacy (+D Morning — AT Parity)'
+                  : 'الحافة الغربية (+D للصباح — توافق Accurate Times)'}
+              </option>
             </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-300 pt-5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={observer.reverseGeocodeLocation ?? false}
+              onChange={(e) => update('reverseGeocodeLocation', e.target.checked)}
+              className="accent-amber-400"
+            />
+            <span>
+              {locale === 'en'
+                ? 'Look up city name online via OpenStreetMap when locating'
+                : 'جلب اسم المدينة عبر OpenStreetMap عند تحديد الموقع'}
+            </span>
           </label>
         </div>
       </section>
@@ -375,78 +516,69 @@ export function SettingsView({
       <section className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-4">
         <h3 className="text-sm font-semibold text-amber-300">
           <ExplainTerm id="hohenkerk_sinclair" locale={locale}>
-            Atmosphere (Hohenkerk &amp; Sinclair)
+            {locale === 'en' ? 'Atmosphere (Hohenkerk & Sinclair)' : 'الغلاف الجوي (هوهنكيرك وسينكلير)'}
           </ExplainTerm>{' '}
-          &amp; Time Scale
+          &amp; {locale === 'en' ? 'Time Scale' : 'المقياس الزمني'}
         </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
-          <label className="space-y-1">
-            <span className="text-xs text-slate-400">Pressure (mbar)</span>
-            <input
-              type="number"
-              dir="ltr"
-              value={observer.pressureMbar}
-              onChange={(e) => update('pressureMbar', Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs text-slate-400">Temperature (°C)</span>
-            <input
-              type="number"
-              dir="ltr"
-              value={observer.temperatureC}
-              onChange={(e) => update('temperatureC', Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs text-slate-400">Relative Humidity (%)</span>
-            <input
-              type="number"
-              dir="ltr"
-              min={0}
-              max={100}
-              value={observer.humidityPct}
-              onChange={(e) => update('humidityPct', Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs text-slate-400">
-              <ExplainTerm id="lapse_rate" locale={locale}>Lapse Rate (K/m)</ExplainTerm>
-            </span>
-            <input
-              type="number"
-              dir="ltr"
-              step="0.0005"
-              value={observer.lapseRateKPerM}
-              onChange={(e) => update('lapseRateKPerM', Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
-            />
-          </label>
-          <label className="space-y-1">
-            <span className="text-xs text-slate-400">Wavelength (μm)</span>
-            <input
-              type="number"
-              dir="ltr"
-              step="0.001"
-              value={observer.wavelengthUm}
-              onChange={(e) => update('wavelengthUm', Number(e.target.value))}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100 tabular-nums"
-            />
-          </label>
+          <NumericField
+            label={locale === 'en' ? 'Pressure (mbar)' : 'الضغط الجوي (مليبار)'}
+            value={observer.pressureMbar}
+            min={300}
+            max={1100}
+            onCommit={(n) => update('pressureMbar', n)}
+          />
+          <NumericField
+            label={locale === 'en' ? 'Temperature (°C)' : 'درجة الحرارة (°م)'}
+            value={observer.temperatureC}
+            min={-60}
+            max={60}
+            onCommit={(n) => update('temperatureC', n)}
+          />
+          <NumericField
+            label={locale === 'en' ? 'Relative Humidity (%)' : 'الرطوبة النسبية (%)'}
+            value={observer.humidityPct}
+            min={0}
+            max={100}
+            onCommit={(n) => update('humidityPct', n)}
+          />
+          <NumericField
+            label={
+              <ExplainTerm id="lapse_rate" locale={locale}>
+                {locale === 'en' ? 'Lapse Rate (K/m)' : 'معدل التناقص الحراري (K/m)'}
+              </ExplainTerm>
+            }
+            value={observer.lapseRateKPerM}
+            step="0.0005"
+            min={0.001}
+            max={0.015}
+            onCommit={(n) => update('lapseRateKPerM', n)}
+          />
+          <NumericField
+            label={locale === 'en' ? 'Wavelength (μm)' : 'الطول الموجي (ميكرومتر)'}
+            value={observer.wavelengthUm}
+            step="0.001"
+            min={0.3}
+            max={2.0}
+            onCommit={(n) => update('wavelengthUm', n)}
+          />
           <label className="space-y-1">
             <span className="text-xs text-slate-400">
-              <ExplainTerm id="delta_t" locale={locale}>ΔT Provider</ExplainTerm>
+              <ExplainTerm id="delta_t" locale={locale}>
+                {locale === 'en' ? 'ΔT Provider' : 'مزود فرق التوقيت ΔT'}
+              </ExplainTerm>
             </span>
             <select
               value={observer.deltaTModel}
               onChange={(e) => update('deltaTModel', e.target.value as DeltaTModel)}
               className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100"
             >
-              <option value="iers">IERS Bulletin A (Modern)</option>
-              <option value="espenak_meeus">Espenak-Meeus 2006 (Legacy Parity)</option>
+              <option value="iers">
+                {locale === 'en' ? 'IERS Bulletin A (Modern)' : 'نشرة IERS A (حديث)'}
+              </option>
+              <option value="espenak_meeus">
+                {locale === 'en' ? 'Espenak-Meeus 2006 (Legacy Parity)' : 'إسبيناك-ميوس 2006 (توافقي)'}
+              </option>
             </select>
           </label>
         </div>

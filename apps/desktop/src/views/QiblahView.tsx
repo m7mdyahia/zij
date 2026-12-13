@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Compass, RefreshCw } from 'lucide-react';
 import { fetchQiblah } from '../services/zijBridge';
 import type { ExplainableResult, Locale, ObserverConfig, QiblahResponse } from '../types/zij';
@@ -11,28 +11,46 @@ interface QiblahViewProps {
   observer: ObserverConfig;
 }
 
+function localTodayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function parseStrictIsoDate(iso: string): [number, number, number] | null {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
 export function QiblahView({ locale, observer }: QiblahViewProps) {
-  const [dateStr, setDateStr] = useState('2026-12-13');
+  const [dateStr, setDateStr] = useState(localTodayIso);
   const [result, setResult] = useState<ExplainableResult<QiblahResponse> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const reqSeqRef = useRef(0);
 
   const load = async () => {
+    const parsed = parseStrictIsoDate(dateStr);
+    if (!parsed) {
+      setError(locale === 'en' ? 'Please enter a valid date (YYYY-MM-DD).' : 'يرجى إدخال تاريخ صحيح.');
+      return;
+    }
+    const [y, m, d] = parsed;
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const [y, m, d] = dateStr.split('-').map(Number);
       const res = await fetchQiblah({
-        year: y || 2026,
-        month: m || 12,
-        day: d || 13,
+        year: y,
+        month: m,
+        day: d,
         observer,
       });
-      setResult(res);
+      if (seq === reqSeqRef.current) setResult(res);
     } catch (e) {
-      setError(String(e));
+      if (seq === reqSeqRef.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) setLoading(false);
     }
   };
 

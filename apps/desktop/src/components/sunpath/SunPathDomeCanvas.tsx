@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
-import { Html, Line, OrbitControls, Text } from '@react-three/drei';
+import { Html, Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { AnnualSunMesh, Locale, SkyEventMarker, SkyPoint } from '../../types/zij';
@@ -357,18 +357,26 @@ function CelestialDomeScene(props: SunPathDomeCanvasProps) {
       ))}
 
       {/* Cardinal N / E / S / W Labels */}
-      <Text position={[0, 0.08, -(DOME_RADIUS + 0.8)]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.7} color="#f59e0b" anchorX="center" anchorY="middle">
-        {locale === 'ar' ? 'ش N' : 'N'}
-      </Text>
-      <Text position={[DOME_RADIUS + 0.8, 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.65} color="#94a3b8" anchorX="center" anchorY="middle">
-        {locale === 'ar' ? 'ق E' : 'E'}
-      </Text>
-      <Text position={[0, 0.08, DOME_RADIUS + 0.8]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.65} color="#94a3b8" anchorX="center" anchorY="middle">
-        {locale === 'ar' ? 'ج S' : 'S'}
-      </Text>
-      <Text position={[-(DOME_RADIUS + 0.8), 0.08, 0]} rotation={[-Math.PI / 2, 0, 0]} fontSize={0.65} color="#94a3b8" anchorX="center" anchorY="middle">
-        {locale === 'ar' ? 'غ W' : 'W'}
-      </Text>
+      <Html position={[0, 0.15, -(DOME_RADIUS + 0.8)]} center style={{ pointerEvents: 'none' }}>
+        <span className="text-xs font-bold text-amber-400 select-none whitespace-nowrap">
+          {locale === 'ar' ? 'ش N' : 'N'}
+        </span>
+      </Html>
+      <Html position={[DOME_RADIUS + 0.8, 0.15, 0]} center style={{ pointerEvents: 'none' }}>
+        <span className="text-xs font-semibold text-slate-400 select-none whitespace-nowrap">
+          {locale === 'ar' ? 'ق E' : 'E'}
+        </span>
+      </Html>
+      <Html position={[0, 0.15, DOME_RADIUS + 0.8]} center style={{ pointerEvents: 'none' }}>
+        <span className="text-xs font-semibold text-slate-400 select-none whitespace-nowrap">
+          {locale === 'ar' ? 'ج S' : 'S'}
+        </span>
+      </Html>
+      <Html position={[-(DOME_RADIUS + 0.8), 0.15, 0]} center style={{ pointerEvents: 'none' }}>
+        <span className="text-xs font-semibold text-slate-400 select-none whitespace-nowrap">
+          {locale === 'ar' ? 'غ W' : 'W'}
+        </span>
+      </Html>
 
       {/* Qiblah Geodesic Vector & Asr Shadow Rings */}
       {toggles.qiblahAndAsrRings && (
@@ -454,9 +462,11 @@ function CelestialDomeScene(props: SunPathDomeCanvasProps) {
             <group key={`an-${an.hour}`}>
               <Line points={pts3} color="#cbd5e1" lineWidth={0.9} transparent opacity={0.24} />
               {topPt.altDeg > 8 && an.hour % 2 === 0 && (
-                <Text position={labelPos} fontSize={0.34} color="#64748b" anchorX="center" anchorY="middle">
-                  {`${an.hour.toString().padStart(2, '0')}h`}
-                </Text>
+                <Html position={labelPos} center style={{ pointerEvents: 'none' }}>
+                  <span className="text-[10px] font-mono text-slate-500 select-none whitespace-nowrap">
+                    {`${an.hour.toString().padStart(2, '0')}h`}
+                  </span>
+                </Html>
               )}
             </group>
           );

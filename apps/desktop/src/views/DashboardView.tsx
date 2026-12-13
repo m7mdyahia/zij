@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Sun, Moon, Clock, RefreshCw, Sparkles, Star, ShieldCheck, ExternalLink } from 'lucide-react';
 import { fetchEphemerisSnapshot, openExternalUrl, verifyVsNasaHorizons } from '../services/zijBridge';
 import type {
@@ -37,12 +37,23 @@ function fmtRa(hours: number): string {
   return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${s.toFixed(1).padStart(4, '0')}s`;
 }
 
+function localTodayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function parseStrictIsoDate(iso: string): [number, number, number] | null {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
 export function DashboardView({
   locale,
   observer,
   onChangeDeltaTModel,
 }: DashboardViewProps) {
-  const [dateStr, setDateStr] = useState('2026-12-13');
+  const [dateStr, setDateStr] = useState(localTodayIso);
   const [hourUtc, setHourUtc] = useState(12.0);
   const [result, setResult] = useState<ExplainableResult<EphemerisSnapshot> | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,16 +61,22 @@ export function DashboardView({
   const [nasaRes, setNasaRes] = useState<NasaVerificationResult | null>(null);
   const [nasaLoading, setNasaLoading] = useState<'sun' | 'moon' | null>(null);
   const [nasaError, setNasaError] = useState<string | null>(null);
+  const reqSeqRef = useRef(0);
 
   const runNasaVerify = async (body: 'sun' | 'moon') => {
+    const parsed = parseStrictIsoDate(dateStr);
+    if (!parsed) {
+      setNasaError(locale === 'en' ? 'Please enter a valid date (YYYY-MM-DD).' : 'يرجى إدخال تاريخ صحيح.');
+      return;
+    }
+    const [y, m, d] = parsed;
     setNasaLoading(body);
     setNasaError(null);
     try {
-      const [y, m, d] = dateStr.split('-').map(Number);
       const res = await verifyVsNasaHorizons({
-        year: y || 2026,
-        month: m || 12,
-        day: d || 13,
+        year: y,
+        month: m,
+        day: d,
         hourUtc,
         body,
         refracted: false, // Airless topocentric comparison for exact astrometric parity
@@ -74,22 +91,28 @@ export function DashboardView({
   };
 
   const load = async () => {
+    const parsed = parseStrictIsoDate(dateStr);
+    if (!parsed) {
+      setError(locale === 'en' ? 'Please enter a valid date (YYYY-MM-DD).' : 'يرجى إدخال تاريخ صحيح.');
+      return;
+    }
+    const [y, m, d] = parsed;
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const [y, m, d] = dateStr.split('-').map(Number);
       const res = await fetchEphemerisSnapshot({
-        year: y || 2026,
-        month: m || 12,
-        day: d || 13,
+        year: y,
+        month: m,
+        day: d,
         hourUtc,
         observer,
       });
-      setResult(res);
+      if (seq === reqSeqRef.current) setResult(res);
     } catch (e) {
-      setError(String(e));
+      if (seq === reqSeqRef.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) setLoading(false);
     }
   };
 

@@ -8,6 +8,7 @@ pub mod ephemeris;
 pub mod error;
 pub mod events;
 pub mod frames;
+pub mod hijri;
 pub mod hilal;
 pub mod qiblah;
 pub mod refraction;

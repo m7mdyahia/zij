@@ -1,6 +1,8 @@
 import { BookOpen, ExternalLink } from 'lucide-react';
 import { openExternalUrl } from '../services/zijBridge';
 import type { CrescentVisibility, Locale, VisibilityCategory } from '../types/zij';
+import type { GlossaryId } from '../data/glossary';
+import { ExplainTerm } from './ExplainTerm';
 import { Num } from './Num';
 
 interface CrescentCriterionExplainerProps {
@@ -8,6 +10,7 @@ interface CrescentCriterionExplainerProps {
   criterion: string;
   locationName: string;
   waxing: boolean;
+  frame?: 'topocentric' | 'geocentric';
   data: CrescentVisibility;
 }
 
@@ -59,30 +62,46 @@ export function CrescentCriterionExplainer({
   criterion,
   locationName,
   waxing,
+  frame = 'topocentric',
   data,
 }: CrescentCriterionExplainerProps) {
   const c = criterion.toLowerCase();
   const isEn = locale === 'en';
+  const isGeo = frame === 'geocentric';
 
-  const arcv = data.best_time_arcv_deg;
-  const daz = data.best_time_daz_deg;
-  const arcl = data.best_time_arcl_deg;
-  const w = data.best_time_width_arcmin;
-  const sd = data.moon_sd_arcmin;
-  const moonAlt = data.best_time_moon_alt_deg;
+  const arcv = isGeo ? data.geocentric_arcv_deg : data.best_time_arcv_deg;
+  const geoArcv = data.geocentric_arcv_deg;
+  const daz = isGeo ? data.geocentric_daz_deg : data.best_time_daz_deg;
+  const arcl = isGeo ? data.geocentric_arcl_deg : data.best_time_arcl_deg;
+  const w = isGeo ? data.geocentric_width_arcmin : data.best_time_width_arcmin;
+  const sd = isGeo ? data.geocentric_moon_sd_arcmin : data.moon_sd_arcmin;
+  const sunsetMoonAlt = isGeo ? data.geocentric_sunset_moon_alt_deg : data.sunset_moon_alt_deg;
+  const sunsetArcl = isGeo ? data.geocentric_sunset_arcl_deg : data.sunset_arcl_deg;
   const lag = data.lag_minutes;
-  const age = data.moon_age_hours;
+  const age = isGeo ? data.moon_age_hours : (data.topocentric_moon_age_hours ?? data.moon_age_hours);
 
+  // Yallop (1997) is always defined with geocentric ARCV + topocentric W'
   const activeVerdict =
     c === 'yallop'
-      ? data.yallop
+      ? (isGeo ? data.geocentric_yallop : data.yallop)
       : c === 'saao'
-        ? data.saao
+        ? (isGeo ? data.geocentric_saao : data.saao)
         : c === 'mabims'
-          ? data.mabims
+          ? (isGeo ? data.geocentric_mabims : data.mabims)
           : c === 'ummalqura'
             ? data.umm_al_qura
-            : data.odeh;
+            : (isGeo ? data.geocentric_odeh : data.odeh);
+
+  const critGlossaryId: GlossaryId =
+    c === 'yallop'
+      ? 'yallop_criterion'
+      : c === 'saao'
+        ? 'saao_criterion'
+        : c === 'mabims'
+          ? 'mabims_criterion'
+          : c === 'ummalqura'
+            ? 'umm_al_qura_criterion'
+            : 'odeh_criterion';
 
   // Paper link & header metadata per criterion
   const meta =
@@ -339,8 +358,8 @@ export function CrescentCriterionExplainer({
   };
 
   // Current place dot on curve
-  const pointXVal = isWPlot ? w : isSaaoPlot ? daz : arcl;
-  const pointYVal = isWPlot || isSaaoPlot ? arcv : moonAlt;
+  const pointXVal = isWPlot ? w : isSaaoPlot ? daz : sunsetArcl;
+  const pointYVal = c === 'yallop' ? geoArcv : isWPlot || isSaaoPlot ? arcv : sunsetMoonAlt;
   const dotX = toPlotX(pointXVal);
   const dotY = toPlotY(pointYVal);
 
@@ -428,13 +447,13 @@ export function CrescentCriterionExplainer({
               )}
               {c === 'yallop' && (
                 <>
-                  <div>q = [ARCV − ARCV_ref(W)] / 10</div>
+                  <div>q = [ARCV_geo − ARCV_ref(W′)] / 10</div>
                   <div className="text-slate-400">
-                    ARCV_ref(W) = 11.8371 − 6.3226·W + 0.7319·W² − 0.1018·W³
+                    ARCV_ref(W′) = 11.8371 − 6.3226·W′ + 0.7319·W′² − 0.1018·W′³
                   </div>
                   <div className="pt-1 border-t border-slate-800 text-emerald-300">
-                    q = ({arcv.toFixed(2)}° − {yallopRefVal.toFixed(2)}°) / 10 ={' '}
-                    <span className="font-bold text-amber-300">{data.yallop.metric.toFixed(3)}</span>
+                    q = ({geoArcv.toFixed(2)}° − {yallopRefVal.toFixed(2)}°) / 10 ={' '}
+                    <span className="font-bold text-amber-300">{activeVerdict.metric.toFixed(3)}</span>
                   </div>
                 </>
               )}
@@ -443,16 +462,16 @@ export function CrescentCriterionExplainer({
                   <div>ARCV_naked = 10.3 − 0.0157·DAZ²  |  ARCV_opt = 5.11 − 0.0145·DAZ²</div>
                   <div className="pt-1 border-t border-slate-800 text-emerald-300">
                     ARCV = {arcv.toFixed(2)}° vs. Naked {saaoNakedVal.toFixed(2)}° / Optical {saaoOptVal.toFixed(2)}° (Δ ={' '}
-                    <span className="font-bold text-amber-300">{data.saao.metric.toFixed(2)}°</span>)
+                    <span className="font-bold text-amber-300">{activeVerdict.metric.toFixed(2)}°</span>)
                   </div>
                 </>
               )}
               {c === 'mabims' && (
                 <>
-                  <div>Pass ⇔ (Moon Alt ≥ 3.0°) AND (ARCL ≥ 6.4°)</div>
+                  <div>Pass at Sunset ⇔ (Moon Alt ≥ 3.0°) AND (ARCL ≥ 6.4°)</div>
                   <div className="pt-1 border-t border-slate-800 text-emerald-300">
-                    Alt = {moonAlt.toFixed(2)}° ({moonAlt >= 3 ? '✓' : '✗'}) · ARCL = {arcl.toFixed(2)}° ({arcl >= 6.4 ? '✓' : '✗'}) · min margin ={' '}
-                    <span className="font-bold text-amber-300">{data.mabims.metric.toFixed(2)}°</span>
+                    Sunset Alt = {sunsetMoonAlt.toFixed(2)}° ({sunsetMoonAlt >= 3 ? '✓' : '✗'}) · Sunset ARCL = {sunsetArcl.toFixed(2)}° ({sunsetArcl >= 6.4 ? '✓' : '✗'}) · margin ={' '}
+                    <span className="font-bold text-amber-300">{activeVerdict.metric.toFixed(2)}°</span>
                   </div>
                 </>
               )}
@@ -557,10 +576,17 @@ export function CrescentCriterionExplainer({
           {/* Diagram 1: Zoomed Horizon Geometry (ARCV, DAZ, ARCL) + Crescent Width W */}
           <div className="lg:col-span-7 rounded-xl bg-slate-950/85 border border-slate-800/90 p-4">
             <div className="text-xs font-semibold text-slate-200 mb-3 flex items-center justify-between">
-              <span>
-                {isEn
-                  ? 'Geometric Meaning of ARCV, DAZ, ARCL & Crescent Width (W)'
-                  : 'المعنى الهندسي لقوس الرؤية (ARCV) وفرق السمت (DAZ) والسمك (W)'}
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span>
+                  {isEn
+                    ? 'Geometric Meaning of ARCV, DAZ, ARCL & Crescent Width (W)'
+                    : 'المعنى الهندسي لقوس الرؤية (ARCV) وفرق السمت (DAZ) والسمك (W)'}
+                </span>
+                <ExplainTerm id="topocentric_vs_geocentric" locale={locale} className="text-[10px] font-normal px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700/70 text-amber-300">
+                  {isGeo
+                    ? (isEn ? 'Geocentric' : 'مركزي')
+                    : (isEn ? 'Topocentric' : 'سطحي')}
+                </ExplainTerm>
               </span>
               <span className="text-[11px] text-slate-400 font-mono">
                 {waxing ? 'W Horizon' : 'E Horizon'}
@@ -771,12 +797,34 @@ export function CrescentCriterionExplainer({
                 </text>
               </svg>
             </div>
+
+            {/* Interactive (i) glossary bar for every geometric parameter */}
+            <div className="mt-3 pt-2.5 border-t border-slate-800/70 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] text-slate-300">
+              <ExplainTerm id="arcv" locale={locale}>
+                {isEn ? 'ARCV' : 'قوس الرؤية (ARCV)'}
+              </ExplainTerm>
+              <ExplainTerm id="daz" locale={locale}>
+                {isEn ? 'DAZ' : 'فرق السمت (DAZ)'}
+              </ExplainTerm>
+              <ExplainTerm id="elongation" locale={locale}>
+                {isEn ? 'ARCL (Elongation)' : 'الاستطالة (ARCL)'}
+              </ExplainTerm>
+              <ExplainTerm id="crescent_width" locale={locale}>
+                {isEn ? 'Width (W)' : 'السمك (W)'}
+              </ExplainTerm>
+              <ExplainTerm id="lunar_semi_diameter" locale={locale}>
+                {isEn ? `SD (${sd.toFixed(2)}′)` : `نصف القطر SD (${sd.toFixed(2)}′)`}
+              </ExplainTerm>
+              <ExplainTerm id="sunset_moonset_lag" locale={locale}>
+                {isEn ? 'Best Time & Lag' : 'المكث وأفضل وقت'}
+              </ExplainTerm>
+            </div>
           </div>
 
           {/* Diagram 2: Live Criterion Decision Curve with Selected Place Plotted */}
-          <div className="lg:col-span-5 rounded-xl bg-slate-950/85 border border-slate-800/90 p-4">
-            <div className="text-xs font-semibold text-slate-200 mb-3 flex items-center justify-between">
-              <span>
+          <div className="lg:col-span-5 rounded-xl bg-slate-950/85 border border-slate-800/90 p-4 flex flex-col justify-between">
+            <div className="text-xs font-semibold text-slate-200 mb-3 flex flex-wrap items-center justify-between gap-2">
+              <ExplainTerm id={critGlossaryId} locale={locale} className="font-semibold text-slate-200">
                 {isWPlot
                   ? isEn
                     ? `${criterion} Curve: ARCV vs. Width (W)`
@@ -788,8 +836,10 @@ export function CrescentCriterionExplainer({
                     : isEn
                       ? 'Threshold Plane: Alt vs. ARCL'
                       : 'مستوى العتبة: الارتفاع مقابل الاستطالة'}
+              </ExplainTerm>
+              <span className="text-[11px] text-amber-300 font-mono">
+                <Num>● {locationName}</Num>
               </span>
-              <span className="text-[11px] text-amber-300 font-mono">● {locationName}</span>
             </div>
 
             <div dir="ltr">
@@ -969,6 +1019,21 @@ export function CrescentCriterionExplainer({
                   {isWPlot || isSaaoPlot ? 'ARCV (°)' : 'Alt (°)'}
                 </text>
               </svg>
+            </div>
+
+            {/* Interactive (i) curve reading guide */}
+            <div className="mt-3 pt-2.5 border-t border-slate-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+              <span>
+                {isEn
+                  ? 'Gold dot = selected location; above higher curve = easier visibility.'
+                  : 'النقطة الذهبية = الموقع المحدد؛ كلما ارتفعت فوق المنحنيات كانت الرؤية أسهل.'}
+              </span>
+              <div className="flex items-center gap-2.5 text-slate-300">
+                <ExplainTerm id="arcv" locale={locale}>ARCV</ExplainTerm>
+                <ExplainTerm id={isWPlot ? 'crescent_width' : isSaaoPlot ? 'daz' : 'elongation'} locale={locale}>
+                  {isWPlot ? 'W' : isSaaoPlot ? 'DAZ' : 'ARCL'}
+                </ExplainTerm>
+              </div>
             </div>
           </div>
         </div>

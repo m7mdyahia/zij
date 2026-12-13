@@ -7,12 +7,16 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "android:init": "tauri android init",
+    "android:dev": "tauri android dev",
+    "android:build": "tauri android build"
   },
   "dependencies": {
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.18.0",
     "@tauri-apps/api": "^2.2.0",
+    "@tauri-apps/plugin-geolocation": "^2.5.0",
     "@types/three": "^0.187.0",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",

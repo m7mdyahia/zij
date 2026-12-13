@@ -10,8 +10,9 @@ use std::f64::consts::PI;
 pub use aberration::{apply_annual_aberration, apply_solar_light_deflection, light_time_days};
 pub use nutation::{nutation_iau2000b, NutationResult};
 pub use precession::{
-    era_iau2000, gast_iau2006, gmst_iau2006, j2000_to_jnow_equatorial, jnow_to_j2000_equatorial,
-    mean_obliquity_iau2006, mean_obliquity_laskar, pnm_iau2006_2000b,
+    era_iau2000, gast_iau2006, gmst_iau2006, j2000_to_jnow_equatorial,
+    j2000_to_true_of_date_iau2006, jnow_to_j2000_equatorial, mean_obliquity_iau2006,
+    mean_obliquity_laskar, pnm_iau2006_2000b, true_of_date_to_j2000_iau2006,
 };
 
 /// 3x3 row-major rotation matrix for fundamental astronomy frame transformations.
@@ -50,9 +51,9 @@ impl Mat3 {
 
     pub fn mul_mat(&self, rhs: &Self) -> Self {
         let mut out = [[0.0; 3]; 3];
-        for i in 0..3 {
-            for j in 0..3 {
-                out[i][j] = self.0[i][0] * rhs.0[0][j]
+        for (i, row) in out.iter_mut().enumerate() {
+            for (j, cell) in row.iter_mut().enumerate() {
+                *cell = self.0[i][0] * rhs.0[0][j]
                     + self.0[i][1] * rhs.0[1][j]
                     + self.0[i][2] * rhs.0[2][j];
             }

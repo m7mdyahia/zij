@@ -8,8 +8,17 @@
   body {
     font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
     background: radial-gradient(circle at 18% 0%, #111a33 0%, #060913 55%, #04060d 100%);
-    min-height: 100vh;
+    min-height: 100dvh;
     overflow: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 
   [dir="rtl"] body,

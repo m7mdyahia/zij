@@ -138,20 +138,25 @@ async fn reverse_geocode_label(lat: f64, lon: f64) -> Option<String> {
 }
 
 #[tauri::command]
-pub async fn get_windows_location_cmd() -> Result<SystemLocationResponse, String> {
+pub async fn get_windows_location_cmd(
+    reverse_geocode: Option<bool>,
+) -> Result<SystemLocationResponse, String> {
     #[cfg(target_os = "windows")]
     {
         let mut loc = tokio::task::spawn_blocking(query_windows_geolocator)
             .await
             .map_err(|e| format!("Location task panicked: {e}"))??;
 
-        // Best-effort offline-safe reverse geocode for a friendly city name
-        loc.label = reverse_geocode_label(loc.latitude_deg, loc.longitude_deg).await;
+        // Only query Nominatim when explicitly opted in by the user
+        if reverse_geocode.unwrap_or(false) {
+            loc.label = reverse_geocode_label(loc.latitude_deg, loc.longitude_deg).await;
+        }
         Ok(loc)
     }
 
     #[cfg(not(target_os = "windows"))]
     {
+        let _ = reverse_geocode;
         Err("Native Windows Geolocation is only available on Windows.".to_string())
     }
 }

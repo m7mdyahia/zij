@@ -185,7 +185,7 @@ mod tests {
     fn analytic_matches_visib_out_rough_sanity() {
         // visib.out: JD 2461473.16650 (2027-03-08 18:00 Cairo LT)
         // G. Sun Lon: 347°51'05" (347.8514°), G. Moon Lon: 350°59'21" (350.9892°), Lat: +2°39'41" (+2.6614°), Dist: 393439.71 km
-        let jde = JulianDay(2_461_473.16650 + 75.81 / 86400.0);
+        let jde = JulianDay(2_461_473.166_50 + 75.81 / 86400.0);
         let eph = AnalyticEphemeris;
         let (slon, _, _) = eph.solar_geocentric(jde).unwrap().to_spherical_deg();
         let (mlon, mlat, mdist) = eph.lunar_geocentric(jde).unwrap().to_spherical_deg();

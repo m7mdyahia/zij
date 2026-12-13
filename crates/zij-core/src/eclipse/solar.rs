@@ -3,7 +3,7 @@
 
 use crate::eclipse::besselian::{compute_besselian_elements, BesselianElements};
 use crate::ephemeris::EphemerisProvider;
-use crate::error::Result;
+use crate::error::{Result, ZijError};
 use crate::events::rise_set::BodyKind;
 use crate::events::solver::{apparent_equatorial, brent_root, golden_extremum};
 use crate::frames::gast_iau2006;
@@ -104,13 +104,25 @@ pub fn compute_local_solar_eclipse(
 
     // Refine maximum eclipse time with golden-section search
     let step_d = 10.0 / 1440.0;
+    let mut eval_err: Option<ZijError> = None;
     let (t_max, d_min) = golden_extremum(
-        |t| eval_state(t).map(|(d, _, _, _)| d).unwrap_or(1e9),
+        |t| match eval_state(t) {
+            Ok((d, _, _, _)) => d,
+            Err(e) => {
+                if eval_err.is_none() {
+                    eval_err = Some(e);
+                }
+                1e9
+            }
+        },
         best_t - step_d,
         best_t + step_d,
         1e-8,
         false,
     );
+    if let Some(e) = eval_err.take() {
+        return Err(e);
+    }
     let (_, l1_max, l2_max, zeta_max) = eval_state(t_max)?;
 
     let make_contact = |jd_ut: f64| -> Result<LocalContact> {
@@ -153,9 +165,21 @@ pub fn compute_local_solar_eclipse(
 
     // Solve C1 (before t_max) and C4 (after t_max) where delta(t) - L1(t) = 0
     let search_half = 3.5 / 24.0;
-    let f_partial = |t: f64| eval_state(t).map(|(d, l1, _, _)| d - l1).unwrap_or(1.0);
-    let c1_t = brent_root(f_partial, t_max - search_half, t_max, 1e-8, 60);
-    let c4_t = brent_root(f_partial, t_max, t_max + search_half, 1e-8, 60);
+    let mut p_err: Option<ZijError> = None;
+    let mut f_partial = |t: f64| match eval_state(t) {
+        Ok((d, l1, _, _)) => d - l1,
+        Err(e) => {
+            if p_err.is_none() {
+                p_err = Some(e);
+            }
+            f64::NAN
+        }
+    };
+    let c1_t = brent_root(&mut f_partial, t_max - search_half, t_max, 1e-8, 60);
+    let c4_t = brent_root(&mut f_partial, t_max, t_max + search_half, 1e-8, 60);
+    if let Some(e) = p_err {
+        return Err(e);
+    }
 
     // Solve C2 & C3 if central (Total or Annular)
     let is_central = d_min < l2_max.abs();
@@ -170,12 +194,23 @@ pub fn compute_local_solar_eclipse(
     };
 
     let (c2_t, c3_t) = if is_central {
-        let f_central = |t: f64| eval_state(t).map(|(d, _, l2, _)| d - l2.abs()).unwrap_or(1.0);
+        let mut c_err: Option<ZijError> = None;
+        let mut f_central = |t: f64| match eval_state(t) {
+            Ok((d, _, l2, _)) => d - l2.abs(),
+            Err(e) => {
+                if c_err.is_none() {
+                    c_err = Some(e);
+                }
+                f64::NAN
+            }
+        };
         let c_span = 15.0 / 1440.0; // +/- 15 min around max
-        (
-            brent_root(f_central, t_max - c_span, t_max, 1e-9, 60),
-            brent_root(f_central, t_max, t_max + c_span, 1e-9, 60),
-        )
+        let c2 = brent_root(&mut f_central, t_max - c_span, t_max, 1e-9, 60);
+        let c3 = brent_root(&mut f_central, t_max, t_max + c_span, 1e-9, 60);
+        if let Some(e) = c_err {
+            return Err(e);
+        }
+        (c2, c3)
     } else {
         (None, None)
     };

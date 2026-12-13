@@ -1,12 +1,12 @@
-# Phase 1.4.2 — Solar & Lunar Ephemeris, Nutation, Parallax & Refraction Specification
+# Solar & Lunar Ephemeris, Nutation, Parallax & Refraction Specification
 
-Extracted directly from Ghidra-decompiled native x86 functions of `C:\Accurate Times\accu.exe`.
+Formulated from Meeus *Astronomical Algorithms* (Chapters 11, 22, 25, 32, 40, 47), VSOP87D, ELP 2000-85, NASA JPL NAIF SPK (DE421/DE440s), IAU 2006/2000B, and Hohenkerk & Sinclair (1985 / SLALIB `slaRefro`).
 
 ---
 
-## 1. Earth Ellipsoid & Geocentric Coordinates (`modearthglobe` / `FUN_004b93a0`)
+## 1. Earth Ellipsoid & Geocentric Coordinates
 
-Implements **Meeus, Chapter 11** (IAU 1976 / WGS72-style flattening $b/a = 0.99664719$, $a = 6378140\text{ m}$):
+Uses **WGS84** in Modern Zij (`zij_core::topocentric`) and IAU 1976 ($b/a = 0.99664719$, $a = 6378140\text{ m}$) for legacy parity (Meeus, Chapter 11):
 
 Given geographic latitude $\phi$ (degrees) and elevation $H$ (meters):
 $$u = \arctan(0.99664719 \cdot \tan\phi)$$
@@ -15,7 +15,7 @@ $$\rho \cos\phi' = \cos u + \frac{H}{6378140.0} \cos\phi$$
 
 ---
 
-## 2. Nutation & Obliquity of the Ecliptic (`modobliquity` / `FUN_004b9cb0`)
+## 2. Nutation & Obliquity of the Ecliptic (Meeus Ch. 22 / IAU 2000B)
 
 Implements **Meeus, Chapter 22** (IAU 1980 Nutation + Laskar's 10th-order Mean Obliquity):
 
@@ -33,7 +33,7 @@ Implements **Meeus, Chapter 22** (IAU 1980 Nutation + Laskar's 10th-order Mean O
 
 ---
 
-## 3. Solar Ephemeris (`modcorsh` / `FUN_004dc580` — High Precision)
+## 3. Solar Ephemeris (VSOP87D / Meeus Ch. 25)
 
 Implements **Full VSOP87D Earth** (`termfull.ode`, 2,425 terms) + **Meeus Chapter 25 & 32**:
 
@@ -46,16 +46,15 @@ Implements **Full VSOP87D Earth** (`termfull.ode`, 2,425 terms) + **Meeus Chapte
 4. **FK5 conversion** (Meeus eq. 25.9):
    $$\lambda' = \odot - 1.397\,T - 0.00031\,T^2$$
    $$\Delta\odot = -0.09033'' / 3600, \quad \Delta\beta = +0.03916'' / 3600 \cdot (\cos\lambda' - \sin\lambda')$$
-   *(Confirmed literal constant `1.0877777777e-05` $= 0.03916 / 3600$ at line 1160.)*
-5. **Aberration & Light-Time:** Applies aberration (`moddabb` / `FUN_004e1050`) and light-time correction (`-0.005775518 * R` days, Meeus eq. 25.10), plus nutation $\Delta\psi$ from `modobliquity`.
-6. **Precision Tiers in `accu.exe`:**
-   - `modcorsh` (`FUN_004dc580`) — Full VSOP87D (`termfull.ode`) — used for Ephemeris, Prayer Times, Crescent Visibility.
-   - `modcorsm` — Truncated VSOP87D (`term.ode`, 248 terms).
-   - `modcorsl` (`FUN_004c7590`) / `modcorsvl` — Low-precision Meeus Chapter 25 series (`280.46646`, `357.5291`, `0.016708617`, `1.9146`) — used for fast initial iterations and world-map pre-screening.
+5. **Aberration & Light-Time:** Applies relativistic annual aberration (`iauAb`) and light-time correction (`-0.005775518 * R` days, Meeus eq. 25.10), plus nutation $\Delta\psi$.
+6. **Legacy Ephemeris Tiers (for `zij-legacy-compat` verification):**
+   - Full VSOP87D (`termfull.ode`, 2,425 terms)
+   - Truncated VSOP87D (`term.ode`, 248 terms)
+   - Low-precision Meeus Chapter 25 series (`280.46646`, `357.5291`, `0.016708617`, `1.9146`).
 
 ---
 
-## 4. Lunar Ephemeris (`modcormh` / `FUN_004d99a0` — High Precision ELP 2000-85)
+## 4. Lunar Ephemeris (ELP 2000-85 / JPL SPK)
 
 Implements **Chapront-Touzé & Chapront (1988) ELP 2000-85** using `elp.ode` (1,324 terms):
 
@@ -68,12 +67,12 @@ Implements **Chapront-Touzé & Chapront (1988) ELP 2000-85** using `elp.ode` (1,
 3. Add mean lunar longitude $W_1$ (degrees) and mean distance (km):
    $$W_1 = 218.31665 + 481267.88134\,T - 13.268\times 10^{-4}\,T^2 + 1.8561\times 10^{-6}\,T^3 - 1.534\times 10^{-8}\,T^4$$
    $$r_0 = 385000.57\text{ km}$$
-4. Apply ELP 2000-85 planetary/secular/precession corrections (`-0.00019524`, `-1.059e-05`, `-1.754e-05`, `+0.0708` with `477198.9` and `183.3`), then add nutation $\Delta\psi$ (`modobliquity`).
-5. **Precision Tiers:** `modcormh` (`elp.ode`), `modcormm` / `modcorml` (`FUN_004a5960`, Meeus Chap. 47 using `mterm.ode` lines 64–183), and `modcormvl` (very-low precision for fast world-map sweeps).
+4. Apply ELP 2000-85 planetary/secular/precession corrections (`-0.00019524`, `-1.059e-05`, `-1.754e-05`, `+0.0708` with `477198.9` and `183.3`), then add nutation $\Delta\psi$.
+5. **Legacy Precision Tiers:** Full ELP 2000-85 (`elp.ode`) and Meeus Chap. 47 (`mterm.ode` lines 64–183).
 
 ---
 
-## 5. Topocentric Parallax, Semi-Diameter & Equatorial Conversion (`modecltopo` / `FUN_004df7f0`)
+## 5. Topocentric Parallax, Semi-Diameter & Equatorial Conversion (Meeus Ch. 40)
 
 Implements **Meeus, Chapter 40**:
 - **Equatorial Horizontal Parallax:**
@@ -88,16 +87,16 @@ Implements **Meeus, Chapter 40**:
 
 ## 6. Atmospheric Refraction
 
-### 6.1 Primary Model: Hohenkerk & Sinclair (`ModRefractionNew` / `FUN_00524010` + 5 helpers)
-Exact implementation of **Hohenkerk & Sinclair (1985), NAO Technical Notes 59 & 63 / *Explanatory Supplement to the Astronomical Almanac* (1992) §3.281** (equivalent to SLALIB `slaRefro`):
+### 6.1 Primary Model: Hohenkerk & Sinclair (1985 / SLALIB `slaRefro`)
+Implementation of **Hohenkerk & Sinclair (1985), HM Nautical Almanac Office Technical Notes 59 & 63 / *Explanatory Supplement to the Astronomical Almanac* (1992) §3.281** (SLALIB `slaRefro`):
 - **Inputs:** Observed zenith distance (or altitude), observer latitude $\phi$, elevation $H$ (m), temperature $T$ (°C, default `10`), pressure $P$ (mbar, default `1010`), relative humidity (`60%`), tropospheric lapse rate $\alpha$ (`0.0065` K/m), optical wavelength.
-- **Physical Constants Verified in Binary:**
+- **Physical Constants:**
   - Universal gas constant $R = 8314.32\text{ J/(kmol}\cdot\text{K)}$
   - Molecular weight of dry air $M_d = 28.9644$
   - Surface gravity $g = 9.784 \cdot (1 - 0.0026\cos 2\phi - 2.8\times 10^{-7} H)\text{ m/s}^2$
   - Optical refractivity constants: $287.6155$, $1.62887$, $0.00027315$, $1013.25\text{ mbar}$, $273.15\text{ K}$
-  - Adaptive Simpson integration across troposphere (`FUN_00526eb0`) and stratosphere (`FUN_00527350`) to tolerance $10^{-8}/2$ rad.
+  - Adaptive Simpson integration across troposphere and stratosphere to tolerance $10^{-8}/2$ rad.
 
-### 6.2 Legacy / Fast Model (`modrefraction` / `FUN_00523150`)
+### 6.2 Fast Model (Bennett 1982)
 Standard **Bennett (1982)** formula (Meeus eq. 16.4), used where fast approximate refraction is sufficient:
 $$R = \frac{1}{\tan\!\left(\left(h + \frac{7.31}{h + 4.4}\right)\frac{\pi}{180}\right)} \quad (\text{arcminutes})$$

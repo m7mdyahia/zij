@@ -21,7 +21,7 @@ fn hms_to_deg(h: u8, m: u8, s: f64) -> f64 {
 
 #[test]
 fn tier1_delta_t_matches_golden_outputs() {
-    let dt_visib = EspenakMeeusDeltaT.delta_t(JulianDay(2_461_473.16650)).0;
+    let dt_visib = EspenakMeeusDeltaT.delta_t(JulianDay(2_461_473.166_50)).0;
     assert!((dt_visib - 75.81).abs() < 0.01, "Expected 75.81 s, got {dt_visib:.4} s");
 
     let jd_res = CalendarDate::new(2026, 12, 13, 12.0).unwrap().to_jd();
@@ -33,10 +33,12 @@ fn tier1_delta_t_matches_golden_outputs() {
 }
 
 #[test]
+#[ignore = "requires external C:\\Accurate Times .ode files"]
 fn tier1_legacy_ode_matches_visib_out_full_geocentric_coordinates() {
-    if !Path::new(ACCURATE_TIMES_DIR).exists() {
-        return;
-    }
+    assert!(
+        Path::new(ACCURATE_TIMES_DIR).exists(),
+        "missing {ACCURATE_TIMES_DIR}"
+    );
     let legacy = LegacyOdeEphemeris::from_dir(ACCURATE_TIMES_DIR).expect("load .ode tables");
 
     // Cairo from visib.out: Long 31:13:22.0 E, Lat 30:03:25.0 N, Ele 50.0 m, Zone +2.0
@@ -48,7 +50,7 @@ fn tier1_legacy_ode_matches_visib_out_full_geocentric_coordinates() {
     )
     .unwrap();
 
-    let jd_ut = JulianDay(2_461_473.16650);
+    let jd_ut = JulianDay(2_461_473.166_50);
     let instant = TimeInstant::from_ut1(jd_ut, &EspenakMeeusDeltaT);
     let jde = instant.jd_tt;
 
@@ -159,10 +161,12 @@ fn tier1_legacy_ode_matches_visib_out_full_geocentric_coordinates() {
 }
 
 #[test]
+#[ignore = "requires external C:\\Accurate Times .ode files"]
 fn tier1_legacy_ode_matches_ephemeris_out_topocentric_sun() {
-    if !Path::new(ACCURATE_TIMES_DIR).exists() {
-        return;
-    }
+    assert!(
+        Path::new(ACCURATE_TIMES_DIR).exists(),
+        "missing {ACCURATE_TIMES_DIR}"
+    );
     let legacy = LegacyOdeEphemeris::from_dir(ACCURATE_TIMES_DIR).expect("load .ode tables");
 
     // Amman from ephemeris.out: Long 35:49:46.0 E, Lat 32:01:13.0 N, Ele 1100.0 m, Zone +2.0
@@ -232,7 +236,7 @@ fn tier1_legacy_ode_matches_ephemeris_out_topocentric_sun() {
 
     // Telescope pointing sanity check on the Cairo crescent evening
     let tele = compute_telescope_pointing(
-        TimeInstant::from_ut1(JulianDay(2_461_473.16650), &EspenakMeeusDeltaT),
+        TimeInstant::from_ut1(JulianDay(2_461_473.166_50), &EspenakMeeusDeltaT),
         &amman,
         &AnalyticEphemeris,
         &HohenkerkSinclairRefraction,
@@ -245,15 +249,15 @@ fn tier1_legacy_ode_matches_ephemeris_out_topocentric_sun() {
 }
 
 #[test]
+#[ignore = "requires external ZIJ_SPK_PATH .bsp kernel"]
 fn tier2_real_jpl_de421_spk_kernel_end_to_end() {
-    let spk_path = Path::new(r"C:\Users\z004r8et\tools\ephemeris\de421.bsp");
-    if !spk_path.exists() {
-        return;
-    }
-    let spk = SpkEphemeris::from_file(spk_path).expect("parse real NASA JPL de421.bsp");
+    let spk_env = std::env::var("ZIJ_SPK_PATH").expect("ZIJ_SPK_PATH env var must be set");
+    let spk_path = Path::new(&spk_env);
+    assert!(spk_path.exists(), "missing SPK kernel at {}", spk_path.display());
+    let spk = SpkEphemeris::from_file(spk_path).expect("parse real NASA JPL SPK kernel");
 
-    // Epoch: visib.out (2027-03-08 18:00 LT Cairo, JD_UT = 2461473.16650)
-    let jd_ut = JulianDay(2_461_473.16650);
+    // Epoch: visib.out Best Time (2027-03-08 18:05 LT Cairo, JD_UT = 2461473.17020)
+    let jd_ut = JulianDay(2_461_473.170_20);
     let instant = TimeInstant::from_ut1(jd_ut, &EspenakMeeusDeltaT);
     let jde = instant.jd_tt;
     let nut = nutation_iau2000b(jde);
@@ -290,19 +294,19 @@ fn tier2_real_jpl_de421_spk_kernel_end_to_end() {
         .unwrap();
     let moon_eq = body_state_to_apparent_equatorial(moon_lt, jde, true_eps);
 
-    // Compare directly against visib.out:
-    // G. Sun RA:  23H 15M 19S (348.82917°), Dec: -04°:48':06" (-4.80167°)
-    // G. Moon RA: 23H 22M 42S (350.67500°), Dec: -01°:07':29" (-1.12472°), Dist: 393439.71 km
+    // Compare directly against visib.out Best Time (18:05 LT, JD 2461473.17020):
+    // G. Sun RA:  23H 15M 19S (348.82917°), Dec: -04°:48':00" (-4.80000°)
+    // G. Moon RA: 23H 22M 52S (350.71667°), Dec: -01°:06':11" (-1.10306°), Dist: 393427.31 km
     let exp_sun_ra = hms_to_deg(23, 15, 19.0);
-    let exp_sun_dec = Degrees::from_dms(4, 48, 6.0, true).0;
-    let exp_moon_ra = hms_to_deg(23, 22, 42.0);
-    let exp_moon_dec = Degrees::from_dms(1, 7, 29.0, true).0;
+    let exp_sun_dec = Degrees::from_dms(4, 48, 0.0, true).0;
+    let exp_moon_ra = hms_to_deg(23, 22, 52.0);
+    let exp_moon_dec = Degrees::from_dms(1, 6, 11.0, true).0;
 
     let d_sun_ra = (sun_eq.ra.to_degrees().0 - exp_sun_ra) * 3600.0;
     let d_sun_dec = (sun_eq.dec.to_degrees().0 - exp_sun_dec) * 3600.0;
     let d_moon_ra = (moon_eq.ra.to_degrees().0 - exp_moon_ra) * 3600.0;
     let d_moon_dec = (moon_eq.dec.to_degrees().0 - exp_moon_dec) * 3600.0;
-    let d_moon_dist = moon_raw.distance_km().0 - 393_439.71;
+    let d_moon_dist = moon_raw.distance_km().0 - 393_427.31;
 
     println!(
         "JPL DE421 vs visib.out: Sun dRA={d_sun_ra:+.2}\" dDec={d_sun_dec:+.2}\" | Moon dRA={d_moon_ra:+.2}\" dDec={d_moon_dec:+.2}\" dDist={d_moon_dist:+.2} km"

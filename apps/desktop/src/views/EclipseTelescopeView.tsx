@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, Telescope, Sun } from 'lucide-react';
 import {
   fetchLunarEclipse,
@@ -22,9 +22,21 @@ interface EclipseTelescopeViewProps {
   observer: ObserverConfig;
 }
 
+function localTodayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function parseStrictIsoDate(iso: string): [number, number, number] | null {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
 export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewProps) {
+  const isEn = locale === 'en';
   // Telescope state
-  const [teleDate, setTeleDate] = useState('2027-03-08');
+  const [teleDate, setTeleDate] = useState(localTodayIso);
   const [teleHourUtc, setTeleHourUtc] = useState(16.0);
   const [flipH, setFlipH] = useState(false);
   const [flipV, setFlipV] = useState(false);
@@ -32,7 +44,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
   const [refraction, setRefraction] = useState<'Refracted' | 'Airless'>('Refracted');
   const [teleRes, setTeleRes] = useState<ExplainableResult<TelescopePointing> | null>(null);
 
-  // Eclipse state (defaults to Aug 2, 2027 Great Egypt/Luxor Total Solar Eclipse!)
+  // Eclipse state (defaults to Aug 2, 2027 Great Egypt/Luxor Total Solar Eclipse)
   const [eclipseKind, setEclipseKind] = useState<'solar' | 'lunar'>('solar');
   const [eclDate, setEclDate] = useState('2027-08-02');
   const [eclHourUtc, setEclHourUtc] = useState(10.0);
@@ -40,53 +52,67 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
   const [lunarRes, setLunarRes] = useState<ExplainableResult<LunarEclipseResponse> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const teleSeqRef = useRef(0);
+  const eclSeqRef = useRef(0);
 
   const loadTelescope = async () => {
+    const parsed = parseStrictIsoDate(teleDate);
+    if (!parsed) {
+      setError(isEn ? 'Please enter a valid telescope date (YYYY-MM-DD).' : 'يرجى إدخال تاريخ تلسكوب صحيح.');
+      return;
+    }
+    const [y, m, d] = parsed;
+    const seq = ++teleSeqRef.current;
     try {
-      const [y, m, d] = teleDate.split('-').map(Number);
       const res = await fetchTelescopeCrescent({
-        year: y || 2027,
-        month: m || 3,
-        day: d || 8,
+        year: y,
+        month: m,
+        day: d,
         hourUtc: teleHourUtc,
         epochMode: epoch,
         refractionMode: refraction,
         observer,
       });
-      setTeleRes(res);
+      if (seq === teleSeqRef.current) setTeleRes(res);
     } catch (e) {
-      setError(String(e));
+      if (seq === teleSeqRef.current) setError(String(e));
     }
   };
 
   const loadEclipse = async () => {
+    const parsed = parseStrictIsoDate(eclDate);
+    if (!parsed) {
+      setError(isEn ? 'Please enter a valid eclipse date (YYYY-MM-DD).' : 'يرجى إدخال تاريخ كسوف/خسوف صحيح.');
+      return;
+    }
+    const [y, m, d] = parsed;
+    const seq = ++eclSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const [y, m, d] = eclDate.split('-').map(Number);
       if (eclipseKind === 'solar') {
         const res = await fetchSolarEclipse({
-          year: y || 2027,
-          month: m || 8,
-          day: d || 2,
+          year: y,
+          month: m,
+          day: d,
           approxHourUtc: eclHourUtc,
           observer,
         });
-        setSolarRes(res);
+        if (seq === eclSeqRef.current) setSolarRes(res);
       } else {
         const res = await fetchLunarEclipse({
-          year: y || 2027,
-          month: m || 8,
-          day: d || 2,
+          year: y,
+          month: m,
+          day: d,
           approxHourUtc: eclHourUtc,
           observer,
         });
-        setLunarRes(res);
+        if (seq === eclSeqRef.current) setLunarRes(res);
       }
     } catch (e) {
-      setError(String(e));
+      if (seq === eclSeqRef.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (seq === eclSeqRef.current) setLoading(false);
     }
   };
 
@@ -124,7 +150,9 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
               <Telescope className="w-4 h-4 text-amber-400" />
-              <ExplainTerm id="bright_limb" locale={locale}>Crescent Limb Pointing</ExplainTerm>
+              <ExplainTerm id="bright_limb" locale={locale}>
+                {isEn ? 'Crescent Limb Pointing' : 'توجيه التلسكوب نحو حافة الهلال'}
+              </ExplainTerm>
             </div>
             <div className="flex items-center gap-2 text-xs">
               <select
@@ -132,7 +160,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
                 onChange={(e) => setEpoch(e.target.value as 'JNow' | 'J2000')}
                 className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200"
               >
-                <option value="JNow">JNow</option>
+                <option value="JNow">{isEn ? 'JNow (Date)' : 'تاريخ اللحظة (JNow)'}</option>
                 <option value="J2000">J2000.0</option>
               </select>
               <select
@@ -140,8 +168,8 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
                 onChange={(e) => setRefraction(e.target.value as 'Refracted' | 'Airless')}
                 className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200"
               >
-                <option value="Refracted">Refracted</option>
-                <option value="Airless">Airless</option>
+                <option value="Refracted">{isEn ? 'Refracted' : 'مع الانكسار'}</option>
+                <option value="Airless">{isEn ? 'Airless' : 'هندسي (بلا انكسار)'}</option>
               </select>
             </div>
           </div>
@@ -183,11 +211,11 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
           {teleRes && (
             <div className="grid grid-cols-2 gap-2 text-xs font-mono">
               <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/70">
-                <div className="text-slate-500">Zenith Limb Angle γ</div>
+                <div className="text-slate-500">{isEn ? 'Zenith Limb Angle γ' : 'زاوية الحافة بالنسبة للسمت γ'}</div>
                 <div className="text-amber-300 mt-0.5"><Num>{gammaDeg.toFixed(2)}°</Num></div>
               </div>
               <div className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/70">
-                <div className="text-slate-500">Crescent Alt / Az</div>
+                <div className="text-slate-500">{isEn ? 'Crescent Alt / Az' : 'ارتفاع وسمت الحافة'}</div>
                 <div className="text-slate-100 mt-0.5">
                   <Num>
                     {((teleRes.value.crescent_limb.horizontal.altitude * 180) / Math.PI).toFixed(2)}° /{' '}
@@ -206,7 +234,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
                 onChange={(e) => setFlipH(e.target.checked)}
                 className="accent-amber-400"
               />
-              Horizontal Flip
+              {isEn ? 'Horizontal Flip' : 'قلب أفقي'}
             </label>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -215,7 +243,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
                 onChange={(e) => setFlipV(e.target.checked)}
                 className="accent-amber-400"
               />
-              Vertical Flip
+              {isEn ? 'Vertical Flip' : 'قلب رأسي'}
             </label>
           </div>
         </div>
@@ -226,12 +254,12 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
             <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
               <Sun className="w-4 h-4 text-amber-400" />
               <ExplainTerm id="besselian_elements" locale={locale}>
-                Solar &amp; Lunar Eclipse Circumstances
+                {isEn ? 'Solar & Lunar Eclipse Circumstances' : 'ظروف الكسوف الشمسي والخسوف القمري'}
               </ExplainTerm>
             </h3>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <ExplainTerm id="j2000_jnow" locale={locale}>J2000</ExplainTerm>
-              <ExplainTerm id="refraction" locale={locale}>Refraction</ExplainTerm>
+              <ExplainTerm id="refraction" locale={locale}>{isEn ? 'Refraction' : 'الانكسار'}</ExplainTerm>
             </div>
           </div>
 
@@ -241,8 +269,8 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
               onChange={(e) => setEclipseKind(e.target.value as 'solar' | 'lunar')}
               className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200"
             >
-              <option value="solar">Solar Eclipse (Local)</option>
-              <option value="lunar">Lunar Eclipse (Global)</option>
+              <option value="solar">{isEn ? 'Solar Eclipse (Local)' : 'كسوف الشمس (محلي)'}</option>
+              <option value="lunar">{isEn ? 'Lunar Eclipse (Global)' : 'خسوف القمر (عالمي)'}</option>
             </select>
             <input
               type="date"
@@ -267,7 +295,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
               }}
               className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/35 text-amber-200 cursor-pointer"
             >
-              Aug 2, 2027 Preset
+              {isEn ? 'Aug 2, 2027 Preset' : 'كسوف 2 أغسطس 2027'}
             </button>
             <button
               onClick={() => void loadEclipse()}
@@ -281,7 +309,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs">
                 <span className="font-semibold text-amber-200">
-                  Type: {solarRes.value.raw.eclipse_type}
+                  {isEn ? 'Type:' : 'النوع:'} {solarRes.value.raw.eclipse_type}
                 </span>
                 <Num className="font-mono text-slate-200">
                   Mag: {solarRes.value.raw.magnitude.toFixed(3)} · Obsc:{' '}
@@ -291,11 +319,11 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
               </div>
               <div className="grid grid-cols-2 gap-2.5 text-xs font-mono">
                 {[
-                  ['C1 Partial Begin', solarRes.value.c1Utc],
-                  ['C2 Central Begin', solarRes.value.c2Utc],
-                  ['Maximum Eclipse', solarRes.value.maxUtc],
-                  ['C3 Central End', solarRes.value.c3Utc],
-                  ['C4 Partial End', solarRes.value.c4Utc],
+                  [isEn ? 'C1 Partial Begin' : 'C1 بداية الجزئي', solarRes.value.c1Utc],
+                  [isEn ? 'C2 Central Begin' : 'C2 بداية الكلي', solarRes.value.c2Utc],
+                  [isEn ? 'Maximum Eclipse' : 'ذروة الكسوف', solarRes.value.maxUtc],
+                  [isEn ? 'C3 Central End' : 'C3 نهاية الكلي', solarRes.value.c3Utc],
+                  [isEn ? 'C4 Partial End' : 'C4 نهاية الجزئي', solarRes.value.c4Utc],
                 ].map(([lbl, val]) => (
                   <div key={String(lbl)} className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/70">
                     <div className="text-slate-500">{lbl}</div>
@@ -312,7 +340,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/25 text-xs">
                 <span className="font-semibold text-indigo-200">
-                  Type: {lunarRes.value.raw.eclipse_type}
+                  {isEn ? 'Type:' : 'النوع:'} {lunarRes.value.raw.eclipse_type}
                 </span>
                 <Num className="font-mono text-slate-200">
                   Penumbral: {lunarRes.value.raw.penumbral_magnitude.toFixed(3)} · Umbral:{' '}
@@ -321,13 +349,13 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
               </div>
               <div className="grid grid-cols-2 gap-2.5 text-xs font-mono">
                 {[
-                  ['P1 Penumbral Begin', lunarRes.value.p1Utc],
-                  ['U1 Umbral Begin', lunarRes.value.u1Utc],
-                  ['U2 Totality Begin', lunarRes.value.u2Utc],
-                  ['Maximum Eclipse', lunarRes.value.maxUtc],
-                  ['U3 Totality End', lunarRes.value.u3Utc],
-                  ['U4 Umbral End', lunarRes.value.u4Utc],
-                  ['P4 Penumbral End', lunarRes.value.p4Utc],
+                  [isEn ? 'P1 Penumbral Begin' : 'P1 بداية شبه الظل', lunarRes.value.p1Utc],
+                  [isEn ? 'U1 Umbral Begin' : 'U1 بداية الظل', lunarRes.value.u1Utc],
+                  [isEn ? 'U2 Totality Begin' : 'U2 بداية الكلي', lunarRes.value.u2Utc],
+                  [isEn ? 'Maximum Eclipse' : 'ذروة الخسوف', lunarRes.value.maxUtc],
+                  [isEn ? 'U3 Totality End' : 'U3 نهاية الكلي', lunarRes.value.u3Utc],
+                  [isEn ? 'U4 Umbral End' : 'U4 نهاية الظل', lunarRes.value.u4Utc],
+                  [isEn ? 'P4 Penumbral End' : 'P4 نهاية شبه الظل', lunarRes.value.p4Utc],
                 ].map(([lbl, val]) => (
                   <div key={String(lbl)} className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/70">
                     <div className="text-slate-500">{lbl}</div>

@@ -15,9 +15,28 @@ pub struct CalendarDate {
     pub hour: f64,
 }
 
+/// Returns the maximum valid day number for `(year, month)` in the proleptic Julian/Gregorian calendar.
+fn max_days_in_month(year: i32, month: u8) -> u8 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            let is_leap = if year > 1582 {
+                (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+            } else {
+                year.rem_euclid(4) == 0
+            };
+            if is_leap { 29 } else { 28 }
+        }
+        _ => 0,
+    }
+}
+
 impl CalendarDate {
     pub fn new(year: i32, month: u8, day: u8, hour: f64) -> Result<Self> {
-        if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        let max_d = max_days_in_month(year, month);
+        if max_d == 0 || day < 1 || day > max_d || !hour.is_finite() || !(0.0..=24.0).contains(&hour)
+        {
             return Err(ZijError::InvalidDate { year, month, day });
         }
         Ok(Self {

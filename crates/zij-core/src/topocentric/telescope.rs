@@ -5,10 +5,9 @@
 
 use crate::ephemeris::EphemerisProvider;
 use crate::error::Result;
-use crate::frames::{
-    body_state_to_apparent_equatorial, gast_iau2006, jnow_to_j2000_equatorial,
-    mean_obliquity_iau2006, nutation_iau2000b, EquatorialCoords,
-};
+use crate::events::rise_set::BodyKind;
+use crate::events::solver::apparent_equatorial;
+use crate::frames::{gast_iau2006, true_of_date_to_j2000_iau2006, EquatorialCoords};
 use crate::refraction::RefractionModel;
 use crate::time::TimeInstant;
 use crate::topocentric::parallax::{
@@ -97,12 +96,10 @@ pub fn compute_telescope_pointing(
     epoch_mode: EpochMode,
 ) -> Result<ExplainableResult<TelescopePointing>> {
     let jde = instant.jd_tt;
-    let nut = nutation_iau2000b(jde);
-    let true_eps = Radians(mean_obliquity_iau2006(jde).0 + nut.deps.0);
     let gast = gast_iau2006(instant.jd_ut1, jde);
 
-    let sun_geo = body_state_to_apparent_equatorial(ephemeris.solar_geocentric(jde)?, jde, true_eps);
-    let moon_geo = body_state_to_apparent_equatorial(ephemeris.lunar_geocentric(jde)?, jde, true_eps);
+    let sun_geo = apparent_equatorial(ephemeris, BodyKind::Sun, jde)?;
+    let moon_geo = apparent_equatorial(ephemeris, BodyKind::Moon, jde)?;
 
     let sun_topo = geocentric_to_topocentric_equatorial(sun_geo, gast, observer);
     let moon_topo = geocentric_to_topocentric_equatorial(moon_geo, gast, observer);
@@ -115,10 +112,11 @@ pub fn compute_telescope_pointing(
     let gamma = Radians((chi.0 - q.0).rem_euclid(2.0 * PI));
     let sd_moon = moon_semi_diameter(moon_topo.distance_km);
 
-    // Offset Moon center by lunar semi-diameter along the bright-limb zenith angle
+    // Offset Moon center by lunar semi-diameter along the bright-limb zenith angle.
+    // Gamma runs counter-clockwise (East of North), whereas azimuth runs clockwise, so delta Az is negative.
     let alt_cres = Radians(moon_hz.altitude.0 + sd_moon.0 * gamma.0.cos());
     let cos_alt = moon_hz.altitude.0.cos().max(1e-6);
-    let az_cres = Radians((moon_hz.azimuth.0 + (sd_moon.0 * gamma.0.sin()) / cos_alt).rem_euclid(2.0 * PI));
+    let az_cres = Radians((moon_hz.azimuth.0 - (sd_moon.0 * gamma.0.sin()) / cos_alt).rem_euclid(2.0 * PI));
     let cres_hz = HorizontalCoords {
         altitude: alt_cres,
         azimuth: az_cres,
@@ -138,7 +136,7 @@ pub fn compute_telescope_pointing(
             }
         };
         if epoch_mode == EpochMode::J2000 {
-            final_eq = jnow_to_j2000_equatorial(final_eq, jde);
+            final_eq = true_of_date_to_j2000_iau2006(final_eq, jde);
         }
         SkyTargetCoords {
             equatorial: final_eq,

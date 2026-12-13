@@ -19,7 +19,9 @@ pub struct NutationResult {
 
 /// `(nl, nlp, nf, nd, nom, sp, spt, cp, ce, cet, se)` in units of 0.1 microarcsecond (`1e-7"`).
 /// Verbatim IAU 2000B Table (SOFA `iauNut00b`).
-const XLS: &[(i8, i8, i8, i8, i8, f64, f64, f64, f64, f64, f64)] = &[
+type NutationTerm = (i8, i8, i8, i8, i8, f64, f64, f64, f64, f64, f64);
+
+const XLS: &[NutationTerm] = &[
     (0, 0, 0, 0, 1, -172064161.0, -174666.0, 33386.0, 92052331.0, 9086.0, 15377.0),
     (0, 0, 2, -2, 2, -13170906.0, -1675.0, -13696.0, 5730336.0, -3015.0, -4587.0),
     (0, 0, 2, 0, 2, -2276413.0, -234.0, 2796.0, 978459.0, -485.0, 1374.0),
@@ -104,11 +106,11 @@ pub fn nutation_iau2000b(jde: JulianDay) -> NutationResult {
     let t = jde.centuries_since_j2000();
 
     // Fundamental Delaunay arguments (Simon et al. 1994, matching SOFA iauNut00b)
-    let el = (485868.249036 + 1_717_915_923.2178 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
-    let elp = (1287104.79305 + 129_596_581.0481 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
-    let f = (335779.526232 + 1_739_527_262.8478 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
-    let d = (1072260.70369 + 1_602_961_601.2090 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
-    let om = (450160.398036 - 6_962_890.5431 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
+    let el = (485868.249036 + 1_717_915_923.217_8 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
+    let elp = (1287104.79305 + 129_596_581.048_1 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
+    let f = (335779.526232 + 1_739_527_262.847_8 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
+    let d = (1072260.70369 + 1_602_961_601.209_0 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
+    let om = (450160.398036 - 6_962_890.543_1 * t).rem_euclid(TURNAS) * (2.0 * PI / TURNAS);
 
     let mut dp = 0.0_f64;
     let mut de = 0.0_f64;

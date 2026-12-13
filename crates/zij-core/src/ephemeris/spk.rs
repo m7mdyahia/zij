@@ -6,7 +6,7 @@
 use crate::ephemeris::{BodyState, EphemerisFrame, EphemerisProvider};
 use crate::error::{Result, ZijError};
 use crate::units::{JulianDay, Vec3};
-use std::io::{Cursor, Read, Seek, SeekFrom};
+use std::io::{Read, Seek, SeekFrom};
 
 /// Standard NAIF body IDs used by JPL DE ephemerides.
 pub mod naif_id {
@@ -148,15 +148,22 @@ impl SpkEphemeris {
                 let center = endian.read_i32(&bytes[off + 20..off + 24]);
                 let _frame = endian.read_i32(&bytes[off + 24..off + 28]);
                 let spk_type = endian.read_i32(&bytes[off + 28..off + 32]);
-                let init_word = endian.read_i32(&bytes[off + 32..off + 36]) as usize;
-                let final_word = endian.read_i32(&bytes[off + 36..off + 40]) as usize;
+                let raw_init = endian.read_i32(&bytes[off + 32..off + 36]);
+                let raw_final = endian.read_i32(&bytes[off + 36..off + 40]);
 
                 if spk_type != 2 {
                     continue;
                 }
-                if final_word < init_word + 4 || final_word * 8 > bytes.len() {
+                if raw_init < 1 || raw_final < raw_init + 4 {
                     return Err(ZijError::InvalidSpkFormat(format!(
-                        "segment target={target} word range [{init_word}..{final_word}] out of bounds"
+                        "segment target={target} invalid word bounds [{raw_init}..{raw_final}]"
+                    )));
+                }
+                let init_word = raw_init as usize;
+                let final_word = raw_final as usize;
+                if final_word.checked_mul(8).is_none_or(|b| b > bytes.len()) {
+                    return Err(ZijError::InvalidSpkFormat(format!(
+                        "segment target={target} word range [{init_word}..{final_word}] exceeds file length"
                     )));
                 }
                 // Type 2 directory occupies the last 4 f64 words of the segment:
@@ -164,12 +171,28 @@ impl SpkEphemeris {
                 let dir_off = (final_word - 4) * 8;
                 let init_et = endian.read_f64(&bytes[dir_off..dir_off + 8]);
                 let intlen = endian.read_f64(&bytes[dir_off + 8..dir_off + 16]);
-                let rsize = endian.read_f64(&bytes[dir_off + 16..dir_off + 24]) as usize;
-                let n_records = endian.read_f64(&bytes[dir_off + 24..dir_off + 32]) as usize;
+                let rsize_f = endian.read_f64(&bytes[dir_off + 16..dir_off + 24]);
+                let n_rec_f = endian.read_f64(&bytes[dir_off + 24..dir_off + 32]);
 
-                if rsize < 5 || (rsize - 2) % 3 != 0 || n_records == 0 || intlen <= 0.0 {
+                if !init_et.is_finite()
+                    || !intlen.is_finite()
+                    || !rsize_f.is_finite()
+                    || !n_rec_f.is_finite()
+                    || rsize_f < 5.0
+                    || n_rec_f < 1.0
+                    || intlen <= 0.0
+                {
                     return Err(ZijError::InvalidSpkFormat(format!(
-                        "invalid Type 2 directory for target={target}: rsize={rsize}, n={n_records}, intlen={intlen}"
+                        "invalid Type 2 directory for target={target}: rsize={rsize_f}, n={n_rec_f}, intlen={intlen}"
+                    )));
+                }
+                let rsize = rsize_f as usize;
+                let n_records = n_rec_f as usize;
+                let end_rec = (init_word - 1)
+                    .checked_add(n_records.saturating_mul(rsize));
+                if !(rsize - 2).is_multiple_of(3) || end_rec.is_none_or(|e| e > final_word - 4) {
+                    return Err(ZijError::InvalidSpkFormat(format!(
+                        "invalid Type 2 record span for target={target}: rsize={rsize}, n={n_records}"
                     )));
                 }
 
@@ -351,9 +374,11 @@ impl EphemerisProvider for SpkEphemeris {
     }
 }
 
+pub type SyntheticSpkSegment = (i32, i32, f64, f64, [Vec<f64>; 3]);
+
 /// Helper for unit tests / tooling to construct a valid in-memory little-endian NAIF DAF/SPK Type 2 binary.
 #[doc(hidden)]
-pub fn build_synthetic_type2_spk(segments: &[(i32, i32, f64, f64, [Vec<f64>; 3])]) -> Vec<u8> {
+pub fn build_synthetic_type2_spk(segments: &[SyntheticSpkSegment]) -> Vec<u8> {
     // Record 1: File record (1024 bytes)
     // Record 2: Summary record (1024 bytes)
     // Record 3+: Segment data words
@@ -406,16 +431,16 @@ pub fn build_synthetic_type2_spk(segments: &[(i32, i32, f64, f64, [Vec<f64>; 3])
         buf[s_off + 36..s_off + 40].copy_from_slice(&(final_word as i32).to_le_bytes());
     }
     // Pad to 1024-byte DAF record boundary
-    while buf.len() % 1024 != 0 {
+    while !buf.len().is_multiple_of(1024) {
         buf.push(0);
     }
-    let _ = Cursor::new(&buf);
     buf
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Cursor;
 
     #[test]
     fn synthetic_type2_spk_chebyshev_and_chaining() {

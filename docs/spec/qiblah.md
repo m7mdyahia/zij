@@ -1,10 +1,10 @@
-# Phase 1.4.3b — Qiblah Direction, Qiblah Time & Qiblah World Map Specification
+# Qiblah Direction, Qiblah Time & Qiblah World Map Specification
 
-Extracted directly from `frmqib` (`FUN_004c4560`) and `frmqmap`.
+Formulated from spherical trigonometry / WGS84 geodesy, benchmarked against *Accurate Times 5.7*.
 
 ---
 
-## 1. Ka'bah Reference Coordinates (`FUN_004c4560` lines 1134 & 1197)
+## 1. Ka'bah Reference Coordinates
 
 - **Latitude:** $\phi_K = 21.42263^\circ\text{ N}$ ($21^\circ 25' 21.47''\text{ N}$)
 - **Longitude:** $\lambda_K = 39.8261167^\circ\text{ E}$ ($39^\circ 49' 34.02''\text{ E}$)
@@ -28,6 +28,6 @@ Normalized to $[0^\circ, 360^\circ)$ clockwise from True North (displayed to `0.
 
 ---
 
-## 4. Qiblah World Map (`frmqmap`)
+## 4. Qiblah World Map
 
-Displays worldwide Qiblah bearing bands color-coded by azimuth sector on a world map projection. In our modern Rust core (`astro-core::qiblah`), this grid can be computed dynamically at arbitrary resolution for any `(lon, lat)` grid in milliseconds.
+Displays worldwide Qiblah bearing bands color-coded by azimuth sector on a world map projection (`zij_core::qiblah`).

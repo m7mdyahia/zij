@@ -5,12 +5,14 @@ pub mod high_lat;
 pub mod presets;
 
 use crate::ephemeris::EphemerisProvider;
-use crate::error::Result;
+use crate::error::{Result, ZijError};
 use crate::events::rise_set::{
-    compute_rise_transit_set, BodyKind, EventStatus, RiseTransitSetOptions,
+    compute_rise_transit_set, compute_rise_transit_set_window, BodyKind, EventStatus,
+    RiseTransitSetOptions,
 };
 use crate::events::solver::{apparent_equatorial, brent_root};
 use crate::frames::gast_iau2006;
+use crate::hijri::{gregorian_to_hijri, HijriCalendarMethod};
 use crate::refraction::RefractionModel;
 use crate::salat::city_shift::shifted_observer;
 use crate::salat::high_lat::{resolve_night_fraction_fallback, HighLatitudeMethod};
@@ -63,7 +65,26 @@ pub fn compute_prayer_times(
     let (morning_obs, morning_shift_deg) = shifted_observer(observer, true);
     let (evening_obs, evening_shift_deg) = shifted_observer(observer, false);
 
-    let (fajr_angle, isha_angle, isha_fixed_min) = config.convention.parameters();
+    let (fajr_angle, isha_angle, mut isha_fixed_min) = config.convention.parameters();
+    let maghrib_angle = config.convention.maghrib_angle_deg();
+
+    // Umm al-Qura adds +30 min (total 120 min after Maghrib) during Ramadan
+    if matches!(config.convention, SalatConvention::UmmAlQura) {
+        if let Ok(hijri) = gregorian_to_hijri(
+            date.year,
+            date.month,
+            date.day,
+            HijriCalendarMethod::UmmAlQura,
+            observer,
+            ephemeris,
+            delta_t,
+            refraction,
+        ) {
+            if hijri.hijri.month == 9 {
+                isha_fixed_min = Some(120.0);
+            }
+        }
+    }
 
     // 1. Sunrise (Shurooq) on morning-shifted observer
     let rise_opts = RiseTransitSetOptions {
@@ -81,7 +102,7 @@ pub fn compute_prayer_times(
         rise_opts,
     )?;
 
-    // 2. Dhuhr (Solar Transit) and Maghrib (Sunset) on evening-shifted observer
+    // 2. Dhuhr (Solar Transit) and Sunset / Maghrib on evening-shifted observer
     let sun_evening = if morning_shift_deg == evening_shift_deg {
         sun_morning
     } else {
@@ -94,6 +115,24 @@ pub fn compute_prayer_times(
             refraction,
             rise_opts,
         )?
+    };
+    let maghrib_status = if let Some(m_angle) = maghrib_angle {
+        compute_rise_transit_set(
+            date,
+            BodyKind::Sun,
+            &evening_obs,
+            ephemeris,
+            delta_t,
+            refraction,
+            RiseTransitSetOptions {
+                target_altitude: Some(Degrees(-m_angle).to_radians()),
+                apply_elevation_dip: config.elevation_affects_twilight,
+                legacy_dip_formula: config.legacy_dip_formula,
+            },
+        )?
+        .set_local_hours
+    } else {
+        sun_evening.set_local_hours
     };
 
     // 3. Fajr twilight on morning-shifted observer
@@ -111,14 +150,15 @@ pub fn compute_prayer_times(
         },
     )?;
 
-    // 4. Isha twilight (or fixed minutes after Maghrib for Umm al-Qura)
+    // 4. Isha twilight (or fixed minutes after Maghrib for Umm al-Qura).
+    // Search [12h, 36h] local time so post-midnight evening twilight belongs to tonight rather than last night.
     let mut isha_status = if let Some(mins) = isha_fixed_min {
-        match sun_evening.set_local_hours {
+        match maghrib_status {
             EventStatus::Occurred(m) => EventStatus::Occurred((m + mins / 60.0).rem_euclid(24.0)),
             other => other,
         }
     } else {
-        compute_rise_transit_set(
+        compute_rise_transit_set_window(
             date,
             BodyKind::Sun,
             &evening_obs,
@@ -130,6 +170,8 @@ pub fn compute_prayer_times(
                 apply_elevation_dip: config.elevation_affects_twilight,
                 legacy_dip_formula: config.legacy_dip_formula,
             },
+            12.0,
+            36.0,
         )?
         .set_local_hours
     };
@@ -137,54 +179,56 @@ pub fn compute_prayer_times(
     let mut fajr_status = fajr_rts.rise_local_hours;
     let mut hl_applied = false;
 
-    // 5. High-latitude fallback when Fajr or Isha is missing
-    if (fajr_status.occurred().is_none() || isha_status.occurred().is_none())
-        && config.high_latitude != HighLatitudeMethod::None
-    {
+    // 5. High-latitude fallback when Fajr/Isha is missing or exceeds night-fraction cap
+    if config.high_latitude != HighLatitudeMethod::None {
         match config.high_latitude {
             HighLatitudeMethod::NearestLatitudeMwl2009 { reference_lat_deg } => {
-                let sign = if observer.latitude.0 >= 0.0 { 1.0 } else { -1.0 };
-                let mut ref_m = morning_obs.clone();
-                ref_m.latitude = Degrees(sign * reference_lat_deg.abs());
-                let mut ref_e = evening_obs.clone();
-                ref_e.latitude = Degrees(sign * reference_lat_deg.abs());
+                if fajr_status.occurred().is_none() || isha_status.occurred().is_none() {
+                    let sign = if observer.latitude.0 >= 0.0 { 1.0 } else { -1.0 };
+                    let mut ref_m = morning_obs.clone();
+                    ref_m.latitude = Degrees(sign * reference_lat_deg.abs());
+                    let mut ref_e = evening_obs.clone();
+                    ref_e.latitude = Degrees(sign * reference_lat_deg.abs());
 
-                if fajr_status.occurred().is_none() {
-                    let rf = compute_rise_transit_set(
-                        date,
-                        BodyKind::Sun,
-                        &ref_m,
-                        ephemeris,
-                        delta_t,
-                        refraction,
-                        RiseTransitSetOptions {
-                            target_altitude: Some(Degrees(-fajr_angle).to_radians()),
-                            apply_elevation_dip: config.elevation_affects_twilight,
-                            legacy_dip_formula: config.legacy_dip_formula,
-                        },
-                    )?;
-                    if rf.rise_local_hours.occurred().is_some() {
-                        fajr_status = rf.rise_local_hours;
-                        hl_applied = true;
+                    if fajr_status.occurred().is_none() {
+                        let rf = compute_rise_transit_set(
+                            date,
+                            BodyKind::Sun,
+                            &ref_m,
+                            ephemeris,
+                            delta_t,
+                            refraction,
+                            RiseTransitSetOptions {
+                                target_altitude: Some(Degrees(-fajr_angle).to_radians()),
+                                apply_elevation_dip: config.elevation_affects_twilight,
+                                legacy_dip_formula: config.legacy_dip_formula,
+                            },
+                        )?;
+                        if rf.rise_local_hours.occurred().is_some() {
+                            fajr_status = rf.rise_local_hours;
+                            hl_applied = true;
+                        }
                     }
-                }
-                if isha_status.occurred().is_none() && isha_fixed_min.is_none() {
-                    let ri = compute_rise_transit_set(
-                        date,
-                        BodyKind::Sun,
-                        &ref_e,
-                        ephemeris,
-                        delta_t,
-                        refraction,
-                        RiseTransitSetOptions {
-                            target_altitude: Some(Degrees(-isha_angle).to_radians()),
-                            apply_elevation_dip: config.elevation_affects_twilight,
-                            legacy_dip_formula: config.legacy_dip_formula,
-                        },
-                    )?;
-                    if ri.set_local_hours.occurred().is_some() {
-                        isha_status = ri.set_local_hours;
-                        hl_applied = true;
+                    if isha_status.occurred().is_none() && isha_fixed_min.is_none() {
+                        let ri = compute_rise_transit_set_window(
+                            date,
+                            BodyKind::Sun,
+                            &ref_e,
+                            ephemeris,
+                            delta_t,
+                            refraction,
+                            RiseTransitSetOptions {
+                                target_altitude: Some(Degrees(-isha_angle).to_radians()),
+                                apply_elevation_dip: config.elevation_affects_twilight,
+                                legacy_dip_formula: config.legacy_dip_formula,
+                            },
+                            12.0,
+                            36.0,
+                        )?;
+                        if ri.set_local_hours.occurred().is_some() {
+                            isha_status = ri.set_local_hours;
+                            hl_applied = true;
+                        }
                     }
                 }
             }
@@ -193,16 +237,40 @@ pub fn compute_prayer_times(
                     sun_morning.rise_local_hours.occurred(),
                     sun_evening.set_local_hours.occurred(),
                 ) {
-                    if let Some((f_fb, i_fb)) =
+                    if let Some((f_cap, i_cap)) =
                         resolve_night_fraction_fallback(other, sh, mg, fajr_angle, isha_angle)
                     {
-                        if fajr_status.occurred().is_none() {
-                            fajr_status = EventStatus::Occurred(f_fb);
-                            hl_applied = true;
+                        let night_h = (sh + 24.0 - mg).rem_euclid(24.0);
+                        let cap_before_shurooq = (sh + 24.0 - f_cap).rem_euclid(24.0);
+                        match fajr_status.occurred() {
+                            None => {
+                                fajr_status = EventStatus::Occurred(f_cap);
+                                hl_applied = true;
+                            }
+                            Some(f_h) => {
+                                let before_shurooq = (sh + 24.0 - f_h).rem_euclid(24.0);
+                                if before_shurooq < night_h && before_shurooq > cap_before_shurooq {
+                                    fajr_status = EventStatus::Occurred(f_cap);
+                                    hl_applied = true;
+                                }
+                            }
                         }
-                        if isha_status.occurred().is_none() {
-                            isha_status = EventStatus::Occurred(i_fb);
-                            hl_applied = true;
+                        if isha_fixed_min.is_none() {
+                            let cap_after_maghrib = (i_cap + 24.0 - mg).rem_euclid(24.0);
+                            match isha_status.occurred() {
+                                None => {
+                                    isha_status = EventStatus::Occurred(i_cap);
+                                    hl_applied = true;
+                                }
+                                Some(i_h) => {
+                                    let after_maghrib = (i_h + 24.0 - mg).rem_euclid(24.0);
+                                    if after_maghrib < night_h && after_maghrib > cap_after_maghrib
+                                    {
+                                        isha_status = EventStatus::Occurred(i_cap);
+                                        hl_applied = true;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -233,7 +301,7 @@ pub fn compute_prayer_times(
         shurooq: apply_off(sun_morning.rise_local_hours, config.offsets.shurooq_min),
         dhuhr: apply_off(sun_evening.transit_local_hours, config.offsets.dhuhr_min),
         asr: apply_off(asr_status, config.offsets.asr_min),
-        maghrib: apply_off(sun_evening.set_local_hours, config.offsets.maghrib_min),
+        maghrib: apply_off(maghrib_status, config.offsets.maghrib_min),
         isha: apply_off(isha_status, config.offsets.isha_min),
         high_latitude_fallback_applied: hl_applied,
     };
@@ -310,13 +378,26 @@ fn compute_asr(
     let (v_start, target_deg) = eval_asr_diff(t_noon)?;
     let (v_end, _) = eval_asr_diff(t_end)?;
     if v_start >= 0.0 && v_end <= 0.0 {
-        if let Some(root) = brent_root(
-            |x| eval_asr_diff(x).map(|(d, _)| d).unwrap_or(0.0),
+        let mut eval_err: Option<ZijError> = None;
+        let root = brent_root(
+            |x| match eval_asr_diff(x) {
+                Ok((d, _)) => d,
+                Err(e) => {
+                    if eval_err.is_none() {
+                        eval_err = Some(e);
+                    }
+                    f64::NAN
+                }
+            },
             t_noon,
             t_end,
             1e-8,
             60,
-        ) {
+        );
+        if let Some(e) = eval_err {
+            return Err(e);
+        }
+        if let Some(root) = root {
             return Ok((EventStatus::Occurred(root), target_deg));
         }
     }

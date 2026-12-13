@@ -22,11 +22,11 @@ pub struct SunPath3DRequest {
 }
 
 #[tauri::command]
-pub fn compute_sun_path_3d_cmd(
+pub async fn compute_sun_path_3d_cmd(
     req: SunPath3DRequest,
     state: State<'_, AppState>,
 ) -> Result<ExplainableResult<SunPath3DData>, String> {
-    let observer = req.observer.to_location()?;
+    let observer = req.observer.to_location_for_date(req.year, req.month, req.day)?;
     let date = CalendarDate::new(req.year, req.month, req.day, 0.0).map_err(|e| e.to_string())?;
     let (eph, dt_provider) = state.snapshot_providers(req.observer.delta_t_model.as_deref());
 
@@ -51,15 +51,21 @@ pub fn compute_sun_path_3d_cmd(
         ..Default::default()
     };
 
-    compute_sun_path_3d(
-        date,
-        &observer,
-        cfg,
-        req.include_annual_mesh,
-        req.include_moon_arc,
-        eph.as_ref(),
-        dt_provider.as_ref(),
-        &HohenkerkSinclairRefraction,
-    )
-    .map_err(|e| e.to_string())
+    let include_annual = req.include_annual_mesh;
+    let include_moon = req.include_moon_arc;
+    tokio::task::spawn_blocking(move || {
+        compute_sun_path_3d(
+            date,
+            &observer,
+            cfg,
+            include_annual,
+            include_moon,
+            eph.as_ref(),
+            dt_provider.as_ref(),
+            &HohenkerkSinclairRefraction,
+        )
+        .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| format!("Sun-path task panicked: {e}"))?
 }

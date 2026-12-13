@@ -1,4 +1,5 @@
 import {
+  CalendarDays,
   Compass,
   Clock,
   Globe,
@@ -38,6 +39,7 @@ const NAV_ITEMS: { id: NavSection; icon: typeof Clock; live?: boolean }[] = [
   { id: 'dashboard', icon: Globe, live: true },
   { id: 'salat', icon: Clock, live: true },
   { id: 'hilal', icon: Moon, live: true },
+  { id: 'hijri', icon: CalendarDays, live: true },
   { id: 'qiblah', icon: Compass, live: true },
   { id: 'sun_path_3d', icon: Sun, live: true },
   { id: 'eclipse_telescope', icon: Telescope, live: true },

@@ -123,7 +123,7 @@ pub async fn verify_vs_nasa_horizons(
     req: NasaVerifyRequest,
     state: State<'_, AppState>,
 ) -> Result<NasaVerificationResult, String> {
-    let observer = req.observer.to_location()?;
+    let observer = req.observer.to_location_for_date(req.year, req.month, req.day)?;
     let date = CalendarDate::new(req.year, req.month, req.day, req.hour_utc)
         .map_err(|e| e.to_string())?;
     let jd_utc = date.to_jd();
@@ -172,6 +172,8 @@ pub async fn verify_vs_nasa_horizons(
     );
 
     let client = reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(20))
         .user_agent("Project-Zij-Desktop/0.1.0")
         .build()
         .map_err(|e| e.to_string())?;
@@ -224,6 +226,21 @@ mod tests {
     use crate::data_manager::AppState;
 
     #[test]
+    fn parses_sample_horizons_csv_output() {
+        let sample = "\
+$$SOE
+ 2026-Dec-13 12:00, , , 260.75248, -23.16881, 206.798431, 33.439120, 0.98431234567890,
+$$EOE";
+        let row = parse_horizons_csv_row(sample).unwrap();
+        assert!((row.ra_deg - 260.75248).abs() < 1e-6);
+        assert!((row.dec_deg - (-23.16881)).abs() < 1e-6);
+        assert!((row.az_deg - 206.798431).abs() < 1e-6);
+        assert!((row.alt_deg - 33.439120).abs() < 1e-6);
+        assert!((row.distance_km - 0.98431234567890 * AU_KM).abs() < 1e-3);
+    }
+
+    #[test]
+    #[ignore = "requires live network access to ssd.jpl.nasa.gov"]
     fn live_verify_cairo_sun_and_moon_vs_nasa_horizons() {
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -236,6 +253,7 @@ mod tests {
             longitude_deg: 31.2228,
             elevation_m: 50.0,
             utc_offset_hours: 2.0,
+            timezone_iana: Some("Africa/Cairo".into()),
             city_diameter_km: 0.0,
             city_shift_mode: "CenterSymmetric".into(),
             pressure_mbar: 1010.0,

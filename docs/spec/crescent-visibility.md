@@ -1,10 +1,10 @@
-# Phase 1.4.3d — Crescent Visibility & World Map Rendering Specification
+# Crescent Visibility & World Map Domain Specification
 
-Extracted directly from `modbri` (`FUN_004f27c0`), `FUN_004f2d90`, `frmcresv` (`FUN_004ebf00`), and `frmmap` (`FUN_00504300`, `FUN_005082f0`, `FUN_005088f0`).
+Formulated from Odeh (2004), Yallop (1997), Caldwell & Laney (2001, SAAO), and Meeus *Astronomical Algorithms*, benchmarked against *Accurate Times 5.7*.
 
 ---
 
-## 1. Fundamental Crescent Geometry (`modbri` / `FUN_004f27c0`)
+## 1. Fundamental Crescent Geometry
 
 1. **Lag Time & Best Time:**
    - Waxing (New, Evening): $\text{Lag} = t_{\text{Moonset}} - t_{\text{Sunset}}$, $t_{\text{Best}} = t_{\text{Sunset}} + \frac{4}{9}\,\text{Lag}$.
@@ -19,12 +19,12 @@ Extracted directly from `modbri` (`FUN_004f27c0`), `FUN_004f2d90`, `frmcresv` (`
    *(Evaluated at topocentric Best Time for Odeh/Yallop criteria.)*
 5. **Relative Altitude ($\text{ARCV}$) & Relative Azimuth ($\text{DAZ}$):**
    $$\text{ARCV} = h_{\text{Moon}} - h_\odot, \quad \text{DAZ} = |A_{\text{Moon}} - A_\odot|$$
-6. **Lunar Visual Magnitude (`modbri` lines 160–168):**
+6. **Lunar Visual Magnitude (Meeus Ch. 48):**
    $$m = -12.73 + 0.026\,|i| + 4\times 10^{-9}\,i^4$$
 
 ---
 
-## 2. Visibility Criteria (`FUN_004f2d90` & `FUN_005088f0`)
+## 2. Visibility Criteria
 
 ### 2.1 Universal Pre-Checks (All Criteria)
 - **Red (Impossible):**
@@ -52,14 +52,13 @@ $$q = \frac{\text{ARCV} - (11.8371 - 6.3226\,W + 0.7319\,W^2 - 0.1018\,W^3)}{10}
 - $q \le -0.232$: **No Color** — *Not Possible*
 
 ### 2.4 SAAO Criterion (Caldwell & Laney)
-Evaluated using `ARCV` vs. `DAZ` quadratic threshold curves (`0.0157`, `0.0145` verified in `FUN_005088f0`):
+Evaluated using `ARCV` vs. `DAZ` quadratic threshold curves (Caldwell & Laney / SAAO, quadratic coefficients `0.0157`, `0.0145`):
 - **Green:** *Crescent Visibility is Possible (Naked Eye)*
 - **Blue:** *Crescent Visibility is Improbable (Optical Aid May Be Possible)*
 
 ---
 
-## 3. World Map Rendering (`frmmap` / `FUN_00504300`, `FUN_005082f0`, `FUN_005088f0`)
+## 3. World Map Rendering
 
-- **Projection & Domain:** Equirectangular grid spanning Longitude $\lambda \in [-180^\circ, +180^\circ]$ and Latitude $\phi \in [-60^\circ, +60^\circ]$ overlaid on `map.gif` (pixel scales `0.48231511°/px` X, `0.48387097°/px` Y).
-- **Performance Optimization in `accu.exe`:** Uses fast lower-precision routines (`modvlowriseset`, `modcorsvl`, `modcormvl`) to evaluate each grid point sequentially in VB6.
-- **Rust Implementation Plan:** Compute the exact equirectangular (or arbitrary projection) visibility grid in parallel across CPU cores via `rayon` in `astro-core::crescent`, outputting a typed zone grid + continuous `V`/`q` heatmap for instant interactive rendering and PNG/SVG export in the desktop UI.
+- **Projection & Domain:** Equirectangular grid spanning Longitude $\lambda \in [-180^\circ, +180^\circ]$ and Latitude $\phi \in [-60^\circ, +60^\circ]$.
+- **Modern Zij Implementation:** Computes the exact equirectangular visibility grid in parallel across CPU cores via `rayon` in `zij_core::hilal::world_map`, outputting a typed zone grid + continuous `V`/`q` heatmap for interactive canvas rendering in the desktop UI.

@@ -39,7 +39,7 @@
   - **Pure-Rust NAIF DAF/SPK Type 2 Chebyshev reader** (`SpkEphemeris`) for official NASA JPL **DE440s / DE421** `.bsp` kernels (zero C FFI, accepts `&[u8]` / `Read + Seek`, WASM-compatible).
   - **Built-in zero-file analytic fallback** (`AnalyticEphemeris`, Meeus Ch. 25/47) for offline/WASM and deep historical epochs.
 - **Reference Frames (`zij-core::frames`):** Pure-Rust **IAU 2006 (P03)** precession & mean obliquity, full 77-term **IAU 2000B** nutation (`iauNut00b`), **ERA 2000**, **GMST/GAST**, relativistic annual aberration (`iauAb`), solar gravitational light deflection (`iauLdsun`), and rigorous `J2000 <-> JNow` transforms.
-- **Atmospheric Refraction (`zij-core::refraction`):** Full **Hohenkerk & Sinclair (1985) / `iauRefro`** two-layer numerical integration (troposphere + stratosphere, pressure, temperature, humidity, lapse rate, wavelength, elevation, horizon dip), plus P/T-scaled Bennett/Sæmundsson and Geometric (`R = 0`) models.
+- **Atmospheric Refraction (`zij-core::refraction`):** Full **Hohenkerk & Sinclair (1985) / SLALIB `slaRefro`** two-layer numerical integration (troposphere + stratosphere, pressure, temperature, humidity, lapse rate, wavelength, elevation, horizon dip), plus P/T-scaled Bennett/Sæmundsson and Geometric (`R = 0`) models.
 - **Islamic Prayer Times (`zij-core::salat`):** Fajr, Shurooq, Dhuhr, Asr (Shafi'i/Standard & Hanafi), Maghrib, Isha across 9 regional conventions (MWL, ISNA, Umm al-Qura, Egyptian, Karachi, Diyanet, Tehran, Moonsighting, Accurate Times, Custom), high-latitude fallbacks (MWL 2009 Nearest Latitude, Middle of Night, One-Seventh, Angle-Based), and east–west city diameter shift (`CenterSymmetric` and `WestEdgeLegacy`).
 - **Crescent (*Hilal*) Visibility & World Maps (`zij-core::hilal`):** Waxing & waning crescent geometry (`ARCV`, `DAZ`, `ARCL`, `W`, `SD`, `HP`, illumination, magnitude, lag, Best Time), evaluated under **Odeh (2004)**, **Yallop (1997)**, **SAAO**, **MABIMS**, and **Umm al-Qura**, plus a `rayon`-parallelized global visibility heatmap.
 - **Qiblah (`zij-core::qiblah`):** Great-circle bearing to Ka'bah, Sun & shadow Qiblah alignment times, and world-map bearing grid.
@@ -65,7 +65,7 @@
 │   │       ├── time/                  # Julian Day, UTC/TAI/TT/UT1 scales, IERS Bulletin A & Espenak-Meeus Delta T
 │   │       ├── ephemeris/             # EphemerisProvider trait, pure-Rust DAF/SPK Type 2 reader, analytic fallback
 │   │       ├── frames/                # IAU 2006 precession, IAU 2000B nutation, ERA/GAST, aberration, light deflection
-│   │       ├── refraction/            # Hohenkerk & Sinclair (iauRefro), Bennett/Saemundsson, Geometric, dip
+│   │       ├── refraction/            # Hohenkerk & Sinclair (slaRefro), Bennett/Saemundsson, Geometric, dip
 │   │       ├── topocentric/           # WGS84 ellipsoid, diurnal parallax, Alt/Az, telescope crescent-limb pointing
 │   │       ├── events/                # Brent solver, Sun/Moon rise/transit/set, lunar phases, Manazil Al-Qamar
 │   │       ├── salat/                 # Prayer times, regional presets, city diameter shift, high-latitude fallbacks
@@ -179,7 +179,7 @@ Project Zij builds on public astronomical data products, international standards
 - **WGS84 Reference Ellipsoid:** National Geospatial-Intelligence Agency (NGA) World Geodetic System 1984 standard.
 
 ### Standards & Fundamental Astronomy Models
-- **IAU 2006 / 2000B Precession–Nutation, ERA/GAST & Atmospheric Refraction (`iauRefro`):** Standards of Fundamental Astronomy (SOFA) / International Astronomical Union — [iausofa.org](https://www.iausofa.org/).
+- **IAU 2006 / 2000B Precession–Nutation & ERA/GAST:** Standards of Fundamental Astronomy (SOFA) / International Astronomical Union — [iausofa.org](https://www.iausofa.org/).
 - **Hohenkerk & Sinclair (1985):** *The Computation of Angular Atmospheric Refraction at Large Zenith Angles*, HM Nautical Almanac Office Technical Note No. 63 — [astro.ukho.gov.uk](https://astro.ukho.gov.uk/data/tn/naotn63.pdf).
 - **Jean Meeus:** *Astronomical Algorithms* (2nd ed., Willmann-Bell) — used for the built-in analytic ephemeris fallback and verification references.
 
@@ -201,10 +201,11 @@ Project Zij builds on public astronomical data products, international standards
 
 ## License
 
-Unless otherwise noted above for third-party data, research papers, and specifications, **Project Zij's source code and original documentation** are licensed under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** license.
+Unless otherwise noted above for third-party data, research papers, and specifications, **Project Zij's source code** is dual-licensed under either:
 
-[![License: CC BY 4.0](https://img.shields.io/badge/License-CC_BY_4.0-lightgrey.svg)](https://creativecommons.org/licenses/by/4.0/)
+- **MIT License** ([LICENSE-MIT](LICENSE-MIT))
+- **Apache License, Version 2.0** ([LICENSE-APACHE](LICENSE-APACHE))
 
-You are free to share and adapt the code for any purpose, even commercially, provided you give appropriate credit to **Project Zij**, provide a link to the license, and indicate if changes were made. See [creativecommons.org/licenses/by/4.0](https://creativecommons.org/licenses/by/4.0/) for the full legal text.
+at your option, matching `workspace.package.license = "MIT OR Apache-2.0"` in [Cargo.toml](Cargo.toml).
 
 > *Note: External datasets (NASA JPL, IERS, Natural Earth), linked scientific papers, and third-party open-source dependencies (Rust crates / npm packages) are governed by their own respective licenses and copyright notices.*

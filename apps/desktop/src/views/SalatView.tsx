@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Clock, RefreshCw } from 'lucide-react';
 import { fetchPrayerTimes } from '../services/zijBridge';
 import type {
@@ -29,34 +29,52 @@ const PRAYERS: {
   { key: 'isha', en: 'Isha', ar: 'العشاء' },
 ];
 
+function localTodayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function parseStrictIsoDate(iso: string): [number, number, number] | null {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3])];
+}
+
 export function SalatView({ locale, observer }: SalatViewProps) {
-  const [dateStr, setDateStr] = useState('2026-12-13');
+  const [dateStr, setDateStr] = useState(localTodayIso);
   const [preset, setPreset] = useState('AccurateTimesDefault');
   const [asrMethod, setAsrMethod] = useState<'Standard' | 'Hanafi'>('Standard');
   const [highLat, setHighLat] = useState('NearestLatitudeMWL2009');
   const [result, setResult] = useState<ExplainableResult<PrayerTimesResponse> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const reqSeqRef = useRef(0);
 
   const load = async () => {
+    const parsed = parseStrictIsoDate(dateStr);
+    if (!parsed) {
+      setError(locale === 'en' ? 'Please enter a valid date (YYYY-MM-DD).' : 'يرجى إدخال تاريخ صحيح.');
+      return;
+    }
+    const [y, m, d] = parsed;
+    const seq = ++reqSeqRef.current;
     setLoading(true);
     setError(null);
     try {
-      const [y, m, d] = dateStr.split('-').map(Number);
       const res = await fetchPrayerTimes({
-        year: y || 2026,
-        month: m || 12,
-        day: d || 13,
+        year: y,
+        month: m,
+        day: d,
         convention: preset,
         asrMadhab: asrMethod,
         highLatitude: highLat,
         observer,
       });
-      setResult(res);
+      if (seq === reqSeqRef.current) setResult(res);
     } catch (e) {
-      setError(String(e));
+      if (seq === reqSeqRef.current) setError(String(e));
     } finally {
-      setLoading(false);
+      if (seq === reqSeqRef.current) setLoading(false);
     }
   };
 
@@ -99,14 +117,22 @@ export function SalatView({ locale, observer }: SalatViewProps) {
             onChange={(e) => setPreset(e.target.value)}
             className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-100"
           >
-            <option value="AccurateTimesDefault">Accurate Times Default (18° / 18°)</option>
-            <option value="MWL">Muslim World League (18° / 17°)</option>
-            <option value="Egyptian">Egyptian General Authority (19.5° / 17.5°)</option>
-            <option value="UmmAlQura">Umm al-Qura (18.5° / +90m)</option>
+            <option value="AccurateTimesDefault">
+              {locale === 'en' ? 'Accurate Times Default (18° / 18°)' : 'الافتراضي (18° / 18°)'}
+            </option>
+            <option value="MWL">
+              {locale === 'en' ? 'Muslim World League (18° / 17°)' : 'رابطة العالم الإسلامي (18° / 17°)'}
+            </option>
+            <option value="Egyptian">
+              {locale === 'en' ? 'Egyptian General Authority (19.5° / 17.5°)' : 'الهيئة المصرية للمساحة (19.5° / 17.5°)'}
+            </option>
+            <option value="UmmAlQura">
+              {locale === 'en' ? 'Umm al-Qura (18.5° / +90m, +120m Ramadan)' : 'أم القرى (18.5° / +90د، +120د رمضان)'}
+            </option>
             <option value="ISNA">ISNA (15° / 15°)</option>
-            <option value="Karachi">Karachi (18° / 18°)</option>
-            <option value="Diyanet">Diyanet (18° / 17°)</option>
-            <option value="Tehran">Tehran (17.7° / 14°)</option>
+            <option value="Karachi">{locale === 'en' ? 'Karachi (18° / 18°)' : 'كراتشي (18° / 18°)'}</option>
+            <option value="Diyanet">{locale === 'en' ? 'Diyanet (18° / 17°)' : 'ديانت تركيا (18° / 17°)'}</option>
+            <option value="Tehran">{locale === 'en' ? 'Tehran (17.7° / 4.5° / 14°)' : 'طهران (17.7° / 4.5° / 14°)'}</option>
           </select>
 
           <select
@@ -114,8 +140,8 @@ export function SalatView({ locale, observer }: SalatViewProps) {
             onChange={(e) => setAsrMethod(e.target.value as 'Standard' | 'Hanafi')}
             className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-100"
           >
-            <option value="Standard">Asr: Standard (1×)</option>
-            <option value="Hanafi">Asr: Hanafi (2×)</option>
+            <option value="Standard">{locale === 'en' ? 'Asr: Standard (1×)' : 'العصر: الجمهور (مثل)'}</option>
+            <option value="Hanafi">{locale === 'en' ? 'Asr: Hanafi (2×)' : 'العصر: الحنفي (مثلان)'}</option>
           </select>
 
           <select
@@ -123,10 +149,18 @@ export function SalatView({ locale, observer }: SalatViewProps) {
             onChange={(e) => setHighLat(e.target.value)}
             className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-slate-100"
           >
-            <option value="NearestLatitudeMWL2009">High-Lat: MWL 2009 (48°)</option>
-            <option value="MiddleOfNight">High-Lat: Middle of Night</option>
-            <option value="OneSeventh">High-Lat: One-Seventh</option>
-            <option value="AngleBased">High-Lat: Angle-Based</option>
+            <option value="NearestLatitudeMWL2009">
+              {locale === 'en' ? 'High-Lat: MWL 2009 (48°)' : 'خطوط العرض العليا: رابطة العالم (48°)'}
+            </option>
+            <option value="MiddleOfNight">
+              {locale === 'en' ? 'High-Lat: Middle of Night' : 'خطوط العرض العليا: منتصف الليل'}
+            </option>
+            <option value="OneSeventh">
+              {locale === 'en' ? 'High-Lat: One-Seventh' : 'خطوط العرض العليا: سُبع الليل'}
+            </option>
+            <option value="AngleBased">
+              {locale === 'en' ? 'High-Lat: Angle-Based' : 'خطوط العرض العليا: التقدير النسبي للزاوية'}
+            </option>
           </select>
 
           <button
@@ -148,7 +182,9 @@ export function SalatView({ locale, observer }: SalatViewProps) {
         <>
           {result.value.highLatitudeFallbackApplied && (
             <div className="px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/35 text-xs text-amber-200">
-              High-latitude fallback method was applied because astronomical twilight persisted continuously.
+              {locale === 'en'
+                ? 'High-latitude fallback method was applied because astronomical twilight persisted or exceeded the night threshold.'
+                : 'تم تطبيق قاعدة خطوط العرض العليا لأن الشفق الفلكي استمر أو تجاوز الحد الليلي المقدر.'}
             </div>
           )}
 
@@ -170,7 +206,8 @@ export function SalatView({ locale, observer }: SalatViewProps) {
                     <Num>{entry.hhMmSs}</Num>
                   </div>
                   <div className="mt-2 text-xs text-slate-400">
-                    Rounded: <Num className="font-mono text-slate-200">{entry.hhMm}</Num>
+                    {locale === 'en' ? 'Rounded:' : 'مقرّب:'}{' '}
+                    <Num className="font-mono text-slate-200">{entry.hhMm}</Num>
                   </div>
                 </div>
               );

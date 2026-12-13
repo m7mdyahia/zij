@@ -43,8 +43,10 @@ pub struct CrescentVisibility {
     pub sun_event_local_hours: Option<f64>,
     pub moon_event_local_hours: Option<f64>,
     pub best_time_local_hours: Option<f64>,
-    /// Moon age in hours at Sunset (waxing: `sunset - conj`) or Sunrise (waning: `conj - sunrise`).
+    /// Moon age in hours at Sunset (waxing: `sunset - conj`) or Sunrise (waning: `conj - sunrise`) from Geocentric conjunction.
     pub moon_age_hours: Option<f64>,
+    /// Moon age in hours from Topocentric conjunction.
+    pub topocentric_moon_age_hours: Option<f64>,
     /// Lag time in minutes (`moonset - sunset` for waxing; `sunrise - moonrise` for waning).
     pub lag_minutes: Option<f64>,
     /// Topocentric metrics evaluated at Best Time (used by Odeh & Yallop).
@@ -58,11 +60,27 @@ pub struct CrescentVisibility {
     pub moon_sd_arcmin: f64,
     pub moon_hp_arcmin: f64,
     pub moon_distance_km: f64,
+    /// Geocentric metrics evaluated at Best Time (parallax-free center-of-Earth frame).
+    pub geocentric_arcv_deg: f64,
+    pub geocentric_daz_deg: f64,
+    pub geocentric_arcl_deg: f64,
+    pub geocentric_width_arcmin: f64,
+    pub geocentric_moon_alt_deg: f64,
+    pub geocentric_moon_sd_arcmin: f64,
+    /// Sunset (or Sunrise for waning) metrics used by Neo-MABIMS (2021).
+    pub sunset_moon_alt_deg: f64,
+    pub sunset_arcl_deg: f64,
+    pub geocentric_sunset_moon_alt_deg: f64,
+    pub geocentric_sunset_arcl_deg: f64,
     pub odeh: CriterionVerdict,
     pub yallop: CriterionVerdict,
     pub saao: CriterionVerdict,
     pub mabims: CriterionVerdict,
     pub umm_al_qura: CriterionVerdict,
+    pub geocentric_odeh: CriterionVerdict,
+    pub geocentric_yallop: CriterionVerdict,
+    pub geocentric_saao: CriterionVerdict,
+    pub geocentric_mabims: CriterionVerdict,
 }
 
 /// Computes full crescent visibility geometry and verdicts across Odeh, Yallop, SAAO, MABIMS, and Umm al-Qura.
@@ -211,8 +229,64 @@ pub fn compute_crescent_visibility(
     let hp_arcmin = horizontal_parallax(moon_geo.distance_km).to_degrees().0 * 60.0;
     let width_arcmin = sd_arcmin * (1.0 - cos_psi);
 
+    // Geocentric geometry at Best Time (center-of-Earth, parallax-free)
+    let sun_geo_hz = equatorial_to_horizontal(sun_geo, gast, observer);
+    let moon_geo_hz = equatorial_to_horizontal(moon_geo, gast, observer);
+    let geo_arcv_deg = (moon_geo_hz.altitude.0 - sun_geo_hz.altitude.0).to_degrees();
+    let mut geo_daz_deg = (moon_geo_hz.azimuth.0 - sun_geo_hz.azimuth.0).to_degrees().abs();
+    if geo_daz_deg > 180.0 {
+        geo_daz_deg = 360.0 - geo_daz_deg;
+    }
+    let cos_psi_geo = (sun_geo.dec.0.sin() * moon_geo.dec.0.sin()
+        + sun_geo.dec.0.cos() * moon_geo.dec.0.cos() * (sun_geo.ra.0 - moon_geo.ra.0).cos())
+    .clamp(-1.0, 1.0);
+    let geo_arcl_deg = cos_psi_geo.acos().to_degrees();
+    let geo_sd_arcmin = moon_semi_diameter(moon_geo.distance_km).to_degrees().0 * 60.0;
+    let geo_width_arcmin = geo_sd_arcmin * (1.0 - cos_psi_geo);
+    let geo_moon_alt_deg = moon_geo_hz.altitude.to_degrees().0;
+
+    // Evaluate Sunset (or Sunrise for waning) Moon altitude & elongation for Neo-MABIMS (2021)
+    let sun_ev_eval_jd = sun_ev_jd.unwrap_or(best_jd_ut);
+    let (sunset_moon_alt_deg, sunset_arcl_deg, geo_sunset_moon_alt_deg, geo_sunset_arcl_deg) = {
+        let inst_ss = TimeInstant::from_ut1(sun_ev_eval_jd, delta_t);
+        let gast_ss = gast_iau2006(inst_ss.jd_ut1, inst_ss.jd_tt);
+        let s_geo_ss = apparent_equatorial(ephemeris, BodyKind::Sun, inst_ss.jd_tt)?;
+        let m_geo_ss = apparent_equatorial(ephemeris, BodyKind::Moon, inst_ss.jd_tt)?;
+        let s_topo_ss = geocentric_to_topocentric_equatorial(s_geo_ss, gast_ss, observer);
+        let m_topo_ss = geocentric_to_topocentric_equatorial(m_geo_ss, gast_ss, observer);
+        let m_topo_hz_ss = equatorial_to_horizontal(m_topo_ss, gast_ss, observer);
+        let m_geo_hz_ss = equatorial_to_horizontal(m_geo_ss, gast_ss, observer);
+
+        let cos_psi_ss = (s_topo_ss.dec.0.sin() * m_topo_ss.dec.0.sin()
+            + s_topo_ss.dec.0.cos()
+                * m_topo_ss.dec.0.cos()
+                * (s_topo_ss.ra.0 - m_topo_ss.ra.0).cos())
+        .clamp(-1.0, 1.0);
+        let cos_psi_geo_ss = (s_geo_ss.dec.0.sin() * m_geo_ss.dec.0.sin()
+            + s_geo_ss.dec.0.cos()
+                * m_geo_ss.dec.0.cos()
+                * (s_geo_ss.ra.0 - m_geo_ss.ra.0).cos())
+        .clamp(-1.0, 1.0);
+        (
+            m_topo_hz_ss.altitude.to_degrees().0,
+            cos_psi_ss.acos().to_degrees(),
+            m_geo_hz_ss.altitude.to_degrees().0,
+            cos_psi_geo_ss.acos().to_degrees(),
+        )
+    };
+
     // Universal impossible / unknown checks
-    let (odeh, yallop, saao, mabims, umm_al_qura) = match (lag_min, age_h, topo_age_h) {
+    let (
+        odeh,
+        yallop,
+        saao,
+        mabims,
+        umm_al_qura,
+        geocentric_odeh,
+        geocentric_yallop,
+        geocentric_saao,
+        geocentric_mabims,
+    ) = match (lag_min, age_h, topo_age_h) {
         (None, _, _) => {
             let unk = |c| CriterionVerdict {
                 criterion: c,
@@ -225,6 +299,10 @@ pub fn compute_crescent_visibility(
                 unk(VisibilityCriterion::Saao),
                 unk(VisibilityCriterion::Mabims),
                 unk(VisibilityCriterion::UmmAlQura),
+                unk(VisibilityCriterion::Odeh),
+                unk(VisibilityCriterion::Yallop),
+                unk(VisibilityCriterion::Saao),
+                unk(VisibilityCriterion::Mabims),
             )
         }
         (Some(lag), Some(g_age), Some(t_age)) if lag <= 0.0 || t_age <= 0.0 => {
@@ -233,21 +311,73 @@ pub fn compute_crescent_visibility(
                 category: VisibilityCategory::Impossible,
                 metric: lag.min(t_age * 60.0),
             };
+            let g_imp = |c| CriterionVerdict {
+                criterion: c,
+                category: VisibilityCategory::Impossible,
+                metric: lag.min(g_age * 60.0),
+            };
+            let (go, gy, gs, gm) = if lag <= 0.0 || g_age <= 0.0 {
+                (
+                    g_imp(VisibilityCriterion::Odeh),
+                    g_imp(VisibilityCriterion::Yallop),
+                    g_imp(VisibilityCriterion::Saao),
+                    g_imp(VisibilityCriterion::Mabims),
+                )
+            } else {
+                (
+                    evaluate_odeh(geo_arcv_deg, geo_width_arcmin),
+                    evaluate_yallop(geo_arcv_deg, geo_width_arcmin),
+                    evaluate_saao(geo_arcv_deg, geo_daz_deg),
+                    evaluate_mabims(geo_sunset_moon_alt_deg, geo_sunset_arcl_deg),
+                )
+            };
             (
                 imp(VisibilityCriterion::Odeh),
                 imp(VisibilityCriterion::Yallop),
                 imp(VisibilityCriterion::Saao),
                 imp(VisibilityCriterion::Mabims),
                 evaluate_umm_al_qura(g_age, lag),
+                go,
+                gy,
+                gs,
+                gm,
             )
         }
-        (Some(lag), Some(g_age), Some(_)) => (
-            evaluate_odeh(arcv_deg, width_arcmin),
-            evaluate_yallop(arcv_deg, width_arcmin),
-            evaluate_saao(arcv_deg, daz_deg),
-            evaluate_mabims(moon_hz.altitude.to_degrees().0, arcl_deg),
-            evaluate_umm_al_qura(g_age, lag),
-        ),
+        (Some(lag), Some(g_age), Some(_)) => {
+            let (go, gy, gs, gm) = if lag <= 0.0 || g_age <= 0.0 {
+                let g_imp = |c| CriterionVerdict {
+                    criterion: c,
+                    category: VisibilityCategory::Impossible,
+                    metric: lag.min(g_age * 60.0),
+                };
+                (
+                    g_imp(VisibilityCriterion::Odeh),
+                    g_imp(VisibilityCriterion::Yallop),
+                    g_imp(VisibilityCriterion::Saao),
+                    g_imp(VisibilityCriterion::Mabims),
+                )
+            } else {
+                (
+                    evaluate_odeh(geo_arcv_deg, geo_width_arcmin),
+                    evaluate_yallop(geo_arcv_deg, geo_width_arcmin),
+                    evaluate_saao(geo_arcv_deg, geo_daz_deg),
+                    evaluate_mabims(geo_sunset_moon_alt_deg, geo_sunset_arcl_deg),
+                )
+            };
+            (
+                evaluate_odeh(arcv_deg, width_arcmin),
+                // Yallop (1997) NAO TN 69: geocentric ARCV with topocentric width W'
+                evaluate_yallop(geo_arcv_deg, width_arcmin),
+                evaluate_saao(arcv_deg, daz_deg),
+                // Neo-MABIMS (2021): evaluated at Sunset
+                evaluate_mabims(sunset_moon_alt_deg, sunset_arcl_deg),
+                evaluate_umm_al_qura(g_age, lag),
+                go,
+                gy,
+                gs,
+                gm,
+            )
+        }
         _ => unreachable!(),
     };
 
@@ -259,6 +389,7 @@ pub fn compute_crescent_visibility(
         moon_event_local_hours: moon_ev_h,
         best_time_local_hours: best_h,
         moon_age_hours: age_h,
+        topocentric_moon_age_hours: topo_age_h,
         lag_minutes: lag_min,
         best_time_arcv_deg: arcv_deg,
         best_time_daz_deg: daz_deg,
@@ -270,11 +401,25 @@ pub fn compute_crescent_visibility(
         moon_sd_arcmin: sd_arcmin,
         moon_hp_arcmin: hp_arcmin,
         moon_distance_km: moon_geo.distance_km,
+        geocentric_arcv_deg: geo_arcv_deg,
+        geocentric_daz_deg: geo_daz_deg,
+        geocentric_arcl_deg: geo_arcl_deg,
+        geocentric_width_arcmin: geo_width_arcmin,
+        geocentric_moon_alt_deg: geo_moon_alt_deg,
+        geocentric_moon_sd_arcmin: geo_sd_arcmin,
+        sunset_moon_alt_deg,
+        sunset_arcl_deg,
+        geocentric_sunset_moon_alt_deg: geo_sunset_moon_alt_deg,
+        geocentric_sunset_arcl_deg: geo_sunset_arcl_deg,
         odeh,
         yallop,
         saao,
         mabims,
         umm_al_qura,
+        geocentric_odeh,
+        geocentric_yallop,
+        geocentric_saao,
+        geocentric_mabims,
     };
 
     let prov = ModelProvenance {

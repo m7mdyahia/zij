@@ -55,7 +55,11 @@ export type GlossaryId =
   | 'equinox'
   | 'stereographic_projection'
   | 'gnomon'
-  | 'equation_of_time';
+  | 'equation_of_time'
+  | 'topocentric_vs_geocentric'
+  | 'sunset_moonset_lag'
+  | 'moon_age'
+  | 'lunar_semi_diameter';
 
 export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
   jd_utc: {
@@ -94,7 +98,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: 'TT = TAI + 32.184 s = UT1 + ΔT',
       sources: [
         { label: 'Wikipedia: Terrestrial Time', url: 'https://en.wikipedia.org/wiki/Terrestrial_Time', kind: 'wikipedia' },
-        { label: 'IAU 2000 Resolution B1.9 (TT)', url: 'https://www.iau.org/static/resolutions/IAU2000_French.pdf', kind: 'standard' },
+        { label: 'IAU SOFA Standards (TT)', url: 'https://www.iausofa.org/', kind: 'standard' },
       ],
     },
     ar: {
@@ -185,7 +189,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'الاستطالة (وتُعرف بقوس النور ARCL) هي المسافة الزاوية بين مركزي الشمس والقمر كما يراهما الراصد. تقترب الاستطالة من 0° لحظة الاقتران (المحاق)، ولا تمكن رؤية الهلال عادةً إلا إذا تجاوزت الاستطالة السطحية حد دانجون القريب من 7°–8°.',
       formula: 'cos(ψ) = sin(δ☉)sin(δ☾) + cos(δ☉)cos(δ☾)cos(α☉ − α☾)',
       sources: [
-        { label: 'ويكيبيديا: استطالة (فلك)', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D8%B3%D8%AA%D8%B7%D8%A7%D9%84%D8%A9_(%D9%81%D9%84%D9%83)', kind: 'wikipedia' },
+        { label: 'Wikipedia: Elongation (Astronomy)', url: 'https://en.wikipedia.org/wiki/Elongation_(astronomy)', kind: 'wikipedia' },
         { label: 'دراسة محمد عودة: معيار جديد لرؤية الهلال', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
         { label: 'فتوحي وستيفنسون (1998): حد دانجون لرؤية الهلال', url: 'https://astronomycenter.net/pdf/danjon_1998.pdf', kind: 'paper' },
       ],
@@ -212,7 +216,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'يقيس الطول البروجي موضع الجرم السماوي شرقاً على طول دائرة البروج (مستوى مدار الأرض حول الشمس) بدءاً من نقطة الاعتدال الربيعي (0°). ويحدث الاقتران المركزي (ولادة الهلال) عندما يتساوى الطول البروجي للقمر مع الطول البروجي للشمس تماماً.',
       formula: 'λ ∈ [0°, 360°)',
       sources: [
-        { label: 'ويكيبيديا: نظام إحداثيات بروجي', url: 'https://ar.wikipedia.org/wiki/%D9%86%D8%B8%D8%A7%D9%85_%D8%A5%D8%AD%D8%AF%D8%A7%D8%AB%D9%8A%D8%A7%D8%AA_%D8%A8%D8%B1%D9%88%D8%AC%D9%8A', kind: 'wikipedia' },
+        { label: 'ويكيبيديا: دائرة البروج', url: 'https://ar.wikipedia.org/wiki/%D8%AF%D8%A7%D8%A6%D8%B1%D8%A9_%D8%A7%D9%84%D8%A8%D8%B1%D9%88%D8%AC', kind: 'wikipedia' },
         { label: 'البيروني — القانون المسعودي', url: 'https://ar.wikipedia.org/wiki/%D8%A3%D8%A8%D9%88_%D8%A7%D9%84%D8%B1%D9%8A%D8%AD%D8%A7%D9%86_%D8%A7%D9%84%D8%A8%D9%8A%D8%B1%D9%88%D9%86%D9%8A', kind: 'classical' },
       ],
     },
@@ -237,7 +241,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'يقيس العرض البروجي بُعد الجرم السماوي شمالاً (+) أو جنوباً (−) عن مستوى دائرة البروج. تبقى الشمس قريبة جداً من β = 0°، بينما يميل مدار القمر بنحو 5.14°، ولهذا لا يحدث الكسوف أو الخسوف إلا عند الاقتران أو الاستقبال قرب إحدى العقدتين القمريتين.',
       formula: 'β ∈ [−90°, +90°], |β☾| ≤ 5.3°',
       sources: [
-        { label: 'ويكيبيديا: نظام إحداثيات بروجي', url: 'https://ar.wikipedia.org/wiki/%D9%86%D8%B8%D8%A7%D9%85_%D8%A5%D8%AD%D8%AF%D8%A7%D8%AB%D9%8A%D8%A7%D8%AA_%D8%A8%D8%B1%D9%88%D8%AC%D9%8A', kind: 'wikipedia' },
+        { label: 'ويكيبيديا: دائرة البروج', url: 'https://ar.wikipedia.org/wiki/%D8%AF%D8%A7%D8%A6%D8%B1%D8%A9_%D8%A7%D9%84%D8%A8%D8%B1%D9%88%D8%AC', kind: 'wikipedia' },
       ],
     },
   },
@@ -252,7 +256,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: '1 AU = 149,597,870.7 km (exact)',
       sources: [
         { label: 'Wikipedia: Astronomical Unit', url: 'https://en.wikipedia.org/wiki/Astronomical_unit', kind: 'wikipedia' },
-        { label: 'IAU 2012 Resolution B2', url: 'https://www.iau.org/static/resolutions/IAU2012_English.pdf', kind: 'standard' },
+        { label: 'IAU SOFA Astronomical Constants', url: 'https://www.iausofa.org/', kind: 'standard' },
       ],
     },
     ar: {
@@ -263,7 +267,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: '1 AU = 149,597,870.7 km (exact)',
       sources: [
         { label: 'ويكيبيديا: وحدة فلكية', url: 'https://ar.wikipedia.org/wiki/%D9%88%D8%AD%D8%AF%D8%A9_%D9%81%D9%84%D9%83%D9%8A%D8%A9', kind: 'wikipedia' },
-        { label: 'قرار الاتحاد الفلكي الدولي 2012 B2', url: 'https://www.iau.org/static/resolutions/IAU2012_English.pdf', kind: 'standard' },
+        { label: 'ثوابت الاتحاد الفلكي الدولي (IAU SOFA)', url: 'https://www.iausofa.org/', kind: 'standard' },
       ],
     },
   },
@@ -338,7 +342,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'يصف معدل تناقص الحرارة مقدار انخفاض درجة حرارة الهواء مع الارتفاع في طبقة التروبوسفير. القيمة القياسية الدولية هي 0.0065 كلفن لكل متر (6.5 درجة مئوية لكل كيلومتر)، وتؤثر مباشرة على كثافة الهواء وقيمة الانكسار الجوي قرب الأفق.',
       formula: 'α = −dT/dh ≈ 0.0065 K/m',
       sources: [
-        { label: 'ويكيبيديا: معدل السقوط الحراري', url: 'https://ar.wikipedia.org/wiki/%D9%85%D8%B9%D8%AF%D9%84_%D8%A7%D9%84%D8%B3%D9%82%D9%88%D8%B7_%D8%A7%D9%84%D8%AD%D8%B1%D8%A7%D8%B1%D9%8A', kind: 'wikipedia' },
+        { label: 'Wikipedia: Lapse rate', url: 'https://en.wikipedia.org/wiki/Lapse_rate', kind: 'wikipedia' },
       ],
     },
   },
@@ -762,7 +766,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: 'ξ, η, ζ (observer) vs. x, y, l₁, l₂ (shadow cone)',
       sources: [
         { label: 'Wikipedia: Besselian Elements', url: 'https://en.wikipedia.org/wiki/Besselian_elements', kind: 'wikipedia' },
-        { label: 'NASA Five Millennium Canon of Solar Eclipses', url: 'https://eclipse.gsfc.nasa.gov/SEcat5/SEcat5.html', kind: 'standard' },
+        { label: 'NASA Five Millennium Canon of Solar Eclipses', url: 'https://eclipse.gsfc.nasa.gov/SEcat5/SE2001-2100.html', kind: 'standard' },
       ],
     },
     ar: {
@@ -773,7 +777,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: 'ξ, η, ζ (observer) vs. x, y, l₁, l₂ (shadow cone)',
       sources: [
         { label: 'Wikipedia: Besselian Elements', url: 'https://en.wikipedia.org/wiki/Besselian_elements', kind: 'wikipedia' },
-        { label: 'كتالوج ناسا للكسوفات الشمسية', url: 'https://eclipse.gsfc.nasa.gov/SEcat5/SEcat5.html', kind: 'standard' },
+        { label: 'كتالوج ناسا للكسوفات الشمسية', url: 'https://eclipse.gsfc.nasa.gov/SEcat5/SE2001-2100.html', kind: 'standard' },
       ],
     },
   },
@@ -897,7 +901,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'اللحظتان اللتان تعبر فيهما الشمس خط الاستواء السماوي (ميل 0°) قرب 20 مارس و22 سبتمبر. في الاعتدالين تشرق الشمس من الشرق الحقيقي تقريباً وتغرب في الغرب الحقيقي، ويتساوى الليل والنهار تقريباً في جميع أنحاء الأرض.',
       formula: 'δ = 0°,  Az_rise ≈ 90°,  Az_set ≈ 270°',
       sources: [
-        { label: 'ويكيبيديا: اعتدال (فلك)', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D8%B9%D8%AA%D8%AF%D8%A7%D9%84_(%D9%81%D9%84%D9%83)', kind: 'wikipedia' },
+        { label: 'ويكيبيديا: اعتدال ربيعي', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D8%B9%D8%AA%D8%AF%D8%A7%D9%84_%D8%B1%D8%A8%D9%8A%D8%B9%D9%8A', kind: 'wikipedia' },
       ],
     },
   },
@@ -922,7 +926,7 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
         'إسقاط هندسي محافظ على الزوايا ينقل القبة السماوية ثلاثية الأبعاد إلى قرص مستوٍ انطلاقاً من نقطة النظير. تبقى دوائر السماء دوائر على المستوي مع الحفاظ على الزوايا المحلية، وهو المبدأ الرياضي ذاته الذي بُني عليه الأصطرلاب في الحضارة الإسلامية.',
       formula: 'r = R · tan((90° − h) / 2)',
       sources: [
-        { label: 'ويكيبيديا: إسقاط مجسم', url: 'https://ar.wikipedia.org/wiki/%D8%A5%D8%B3%D9%82%D8%A7%D8%B7_%D9%85%D8%AC%D8%B3%D9%85', kind: 'wikipedia' },
+        { label: 'Wikipedia: Stereographic Projection', url: 'https://en.wikipedia.org/wiki/Stereographic_projection', kind: 'wikipedia' },
         { label: 'البيروني والفرغاني — نظرية تسطيح الكرة والأصطرلاب', url: 'https://ar.wikipedia.org/wiki/%D8%A3%D8%B3%D8%B7%D8%B1%D9%84%D8%A7%D8%A8', kind: 'classical' },
       ],
     },
@@ -974,6 +978,106 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: 'EoT = Apparent Solar Time − Mean Solar Time',
       sources: [
         { label: 'ويكيبيديا: معادلة الزمن', url: 'https://ar.wikipedia.org/wiki/%D9%85%D8%B9%D8%A7%D8%AF%D9%84%D8%A9_%D8%A7%D9%84%D8%B2%D9%85%D9%86', kind: 'wikipedia' },
+      ],
+    },
+  },
+
+  topocentric_vs_geocentric: {
+    id: 'topocentric_vs_geocentric',
+    en: {
+      title: 'Topocentric vs. Geocentric Coordinates',
+      subtitle: 'Surface Observer (with Lunar Parallax) vs. Center of Earth',
+      explanation:
+        'Topocentric coordinates are measured from the observer’s actual position on Earth’s surface (WGS84), accounting for lunar diurnal parallax—which lowers the Moon’s apparent altitude near the horizon by ~0.9° to 1.0° compared to Earth’s center. Geocentric coordinates are measured from Earth’s center (parallax-free). Physical visibility criteria (Odeh 2004, Yallop 1997, SAAO) are calibrated in the Topocentric frame, whereas some calendar rules (such as Umm al-Qura conjunction time) cite Geocentric values.',
+      formula: 'h_topo ≈ h_geo − HP · cos(h_geo),  HP ≈ 54′–61′',
+      sources: [
+        { label: 'Odeh (2004/2006) — New Criterion for Lunar Crescent Visibility', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'Wikipedia: Parallax (Lunar Diurnal Parallax)', url: 'https://en.wikipedia.org/wiki/Parallax#Lunar_parallax', kind: 'wikipedia' },
+      ],
+    },
+    ar: {
+      title: 'الإحداثيات السطحية مقابل المركزية (Topocentric vs. Geocentric)',
+      subtitle: 'من سطح الأرض (مع اختلاف المنظر القمري) مقابل مركز الأرض',
+      explanation:
+        'تُقاس الإحداثيات السطحية (Topocentric) من موقع الراصد الفعلي على سطح الأرض وتأخذ في الاعتبار اختلاف المنظر القمري الذي يخفض ارتفاع القمر الظاهري قرب الأفق بنحو 0.9° إلى 1.0° مقارنةً بمركز الأرض. أما الإحداثيات المركزية (Geocentric) فتُقاس من مركز الأرض دون اختلاف منظر. تعتمد معايير الرؤية البصرية (عودة، يالوب، SAAO) على القيم السطحية، بينما تُذكر القيم المركزية في بعض قواعد التقاويم مثل لحظة الاقتران المركزي.',
+      formula: 'h_topo ≈ h_geo − HP · cos(h_geo),  HP ≈ 54′–61′',
+      sources: [
+        { label: 'ورقة محمد عودة (2004/2006)', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+        { label: 'ويكيبيديا: اختلاف المنظر', url: 'https://ar.wikipedia.org/wiki/%D8%A7%D8%AE%D8%AA%D9%84%D8%A7%D9%81_%D8%A7%D9%84%D9%85%D9%86%D8%B8%D8%B1', kind: 'wikipedia' },
+      ],
+    },
+  },
+
+  sunset_moonset_lag: {
+    id: 'sunset_moonset_lag',
+    en: {
+      title: 'Sunset, Moonset & Lag Time (المكث)',
+      subtitle: 'Time Difference Between Sunset and Moonset',
+      explanation:
+        'For a waxing (new evening) crescent, Lag Time is the interval that the Moon remains above the western horizon after Sunset (Moonset − Sunset). For a waning (old morning) crescent, it is Sunrise − Moonrise. If Lag ≤ 0, the Moon sets before the Sun and sighting is physically impossible. Optimal observation (“Best Time”) occurs at Sunset + (4/9)·Lag, when twilight sky brightness drops enough while the Moon is still high enough above horizon extinction.',
+      formula: 'Lag = t_Moonset − t_Sunset,  Best Time = t_Sunset + (4/9) · Lag',
+      sources: [
+        { label: 'Yallop (1997) — HMNAO Technical Note 69', url: 'https://astronomycenter.net/pdf/yallop_1997.pdf', kind: 'paper' },
+        { label: 'Odeh (2004/2006) — Crescent Visibility Criterion', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+      ],
+    },
+    ar: {
+      title: 'غروب الشمس وغروب القمر ومدة المكث (Lag Time)',
+      subtitle: 'الفرق الزمني بين غروب القمر وغروب الشمس',
+      explanation:
+        'مدة المكث لهلال أول الشهر هي المدة التي يبقى فيها القمر فوق الأفق الغربي بعد غروب الشمس (غروب القمر − غروب الشمس)، وللهلال الأخير هي الفرق بين شروق الشمس وشروق القمر. إذا كان المكث ≤ 0 دقيقة فإن القمر يغرب قبل الشمس وتستحيل الرؤية. ويُحسب «أفضل وقت للرصد» عند غروب الشمس + (4/9) × المكث، حيث يخفت وهج الشفق مع بقاء الهلال مرتفعاً عن كدرة الأفق.',
+      formula: 'Lag = t_Moonset − t_Sunset,  Best Time = t_Sunset + (4/9) · Lag',
+      sources: [
+        { label: 'ورقة يالوب (1997)', url: 'https://astronomycenter.net/pdf/yallop_1997.pdf', kind: 'paper' },
+        { label: 'ورقة محمد عودة (2004/2006)', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+      ],
+    },
+  },
+
+  moon_age: {
+    id: 'moon_age',
+    en: {
+      title: 'Moon Age (عمر الهلال)',
+      subtitle: 'Elapsed Hours Since New Moon Conjunction',
+      explanation:
+        'The time elapsed between New Moon conjunction (when Moon and Sun share the same ecliptic longitude) and local Sunset (for waxing crescents) or before conjunction at Sunrise (for waning crescents). If Moon Age ≤ 0, conjunction has not yet occurred at sunset. Moon Age differs slightly between Geocentric and Topocentric conjunctions due to lunar parallax.',
+      formula: 'Age = t_Sunset − t_Conjunction (hours)',
+      sources: [
+        { label: 'Odeh (2004/2006) — Crescent Visibility Criterion', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+      ],
+    },
+    ar: {
+      title: 'عمر الهلال (Moon Age)',
+      subtitle: 'الساعات المنقضية منذ لحظة الاقتران (المحاق)',
+      explanation:
+        'المدة الزمنية بالساعات بين لحظة الاقتران الفلكي (تساوي الطول البروجي للشمس والقمر) ولحظة غروب الشمس المحلي (لهلال أول الشهر). إذا كان عمر الهلال ≤ 0 ساعة فهذا يعني أن الاقتران لم يحدث بعد عند الغروب. يختلف العمر قليلاً بين الاقتران المركزي والاقتران السطحي بسبب اختلاف المنظر القمري.',
+      formula: 'Age = t_Sunset − t_Conjunction (hours)',
+      sources: [
+        { label: 'ورقة محمد عودة (2004/2006)', url: 'https://astronomycenter.net/pdf/2006_cri.pdf', kind: 'paper' },
+      ],
+    },
+  },
+
+  lunar_semi_diameter: {
+    id: 'lunar_semi_diameter',
+    en: {
+      title: 'Lunar Semi-Diameter (SD — نصف القطر الزاوي)',
+      subtitle: 'Apparent Angular Radius of the Moon',
+      explanation:
+        'Half of the Moon’s apparent angular diameter in the sky, measured in arcminutes (′). Because the Moon’s orbit is elliptical, SD varies from ~14.7′ at apogee (farthest) to ~16.7′ at perigee (closest), with an additional ~0.3′ topocentric augmentation when high in the sky. Larger SD directly increases crescent width W = SD · (1 − cos ψ), making a perigee crescent easier to see.',
+      formula: 'SD = arcsin(R_Moon / Δ_Moon) ≈ 14.7′–16.7′',
+      sources: [
+        { label: 'Meeus — Astronomical Algorithms (Lunar Semi-Diameter)', url: 'https://en.wikipedia.org/wiki/Angular_diameter', kind: 'standard' },
+      ],
+    },
+    ar: {
+      title: 'نصف القطر الزاوي للقمر (SD)',
+      subtitle: 'نصف القطر الظاهري لقرص القمر بالدقائق القوسية',
+      explanation:
+        'نصف القطر الزاوي الظاهري لقرص القمر في السماء ويُقاس بالدقائق القوسية (′). وبسبب إهليلجية مدار القمر يتراوح بين نحو 14.7′ في الأوج (أبعد نقطة) و16.7′ في الحضيض (أقرب نقطة). وزيادة نصف القطر الزاوي تزيد مباشرة من سمك الهلال W = SD · (1 − cos ψ)، مما يسهل رؤية الهلال القريب من الحضيض.',
+      formula: 'SD = arcsin(R_Moon / Δ_Moon) ≈ 14.7′–16.7′',
+      sources: [
+        { label: 'ويكيبيديا: القطر الزاوي', url: 'https://ar.wikipedia.org/wiki/%D9%82%D8%B7%D8%B1_%D8%B2%D8%A7%D9%88%D9%8A', kind: 'wikipedia' },
       ],
     },
   },

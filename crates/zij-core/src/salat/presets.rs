@@ -52,6 +52,15 @@ impl SalatConvention {
             } => (fajr_angle_deg, isha_angle_deg, isha_minutes_after_maghrib),
         }
     }
+
+    /// Returns an explicit solar depression angle (degrees below horizon) for Maghrib if the
+    /// convention uses one (e.g. `4.5°` for Institute of Geophysics, Tehran), or `None` for sunset.
+    pub fn maghrib_angle_deg(self) -> Option<f64> {
+        match self {
+            SalatConvention::Tehran => Some(4.5),
+            _ => None,
+        }
+    }
 }
 
 /// Juristic shadow-factor convention for Asr prayer.

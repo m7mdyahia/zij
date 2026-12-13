@@ -1,17 +1,18 @@
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, State};
 use tokio::io::AsyncWriteExt;
 use zij_core::ephemeris::{AnalyticEphemeris, EphemerisProvider, SpkEphemeris};
 use zij_core::time::{DeltaTProvider, EspenakMeeusDeltaT, IersBulletinADeltaT};
 
-pub const DEFAULT_LOCAL_DE421_PATH: &str = r"C:\Users\z004r8et\tools\ephemeris\de421.bsp";
 pub const DE440S_URL: &str =
     "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de440s.bsp";
 pub const IERS_PRIMARY_URL: &str = "https://datacenter.iers.org/data/9/finals2000A.all";
 pub const IERS_MIRROR_URL: &str = "https://maia.usno.navy.mil/ser7/finals2000A.all";
+const MAX_DOWNLOAD_BYTES: u64 = 100 * 1024 * 1024;
 
 pub struct EngineState {
     pub ephemeris: Arc<dyn EphemerisProvider>,
@@ -21,6 +22,7 @@ pub struct EngineState {
 pub struct AppState {
     pub data_dir: PathBuf,
     pub engine: RwLock<EngineState>,
+    pub downloading: AtomicBool,
 }
 
 impl AppState {
@@ -52,13 +54,17 @@ impl AppState {
         Self {
             data_dir,
             engine: RwLock::new(EngineState { ephemeris, iers_dt }),
+            downloading: AtomicBool::new(false),
         }
     }
 
     fn fallback_ephemeris() -> Arc<dyn EphemerisProvider> {
-        if Path::new(DEFAULT_LOCAL_DE421_PATH).exists() {
-            if let Ok(spk) = SpkEphemeris::from_file(DEFAULT_LOCAL_DE421_PATH) {
-                return Arc::new(spk);
+        if let Ok(spk_path) = std::env::var("ZIJ_SPK_PATH") {
+            let p = Path::new(&spk_path);
+            if p.exists() {
+                if let Ok(spk) = SpkEphemeris::from_file(p) {
+                    return Arc::new(spk);
+                }
             }
         }
         Arc::new(AnalyticEphemeris)
@@ -160,24 +166,34 @@ async fn stream_to_tmp(
     }
 
     let total = resp.content_length();
+    if total.is_some_and(|t| t > MAX_DOWNLOAD_BYTES) {
+        return Err("Remote dataset exceeds 100 MB safety limit".into());
+    }
     let mut file = tokio::fs::File::create(tmp_path)
         .await
         .map_err(|e| format!("Failed creating temp file: {e}"))?;
 
     let mut downloaded: u64 = 0;
     let mut last_emit: u64 = 0;
-    let mut all_bytes = Vec::with_capacity(total.unwrap_or(0) as usize);
+    let mut all_bytes = Vec::with_capacity(total.unwrap_or(0).min(MAX_DOWNLOAD_BYTES) as usize);
 
-    while let Some(chunk) = resp
-        .chunk()
-        .await
-        .map_err(|e| format!("Download interrupted: {e}"))?
-    {
-        file.write_all(&chunk)
-            .await
-            .map_err(|e| format!("Disk write error: {e}"))?;
-        all_bytes.extend_from_slice(&chunk);
+    while let Some(chunk) = match resp.chunk().await {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = tokio::fs::remove_file(tmp_path).await;
+            return Err(format!("Download interrupted: {e}"));
+        }
+    } {
         downloaded += chunk.len() as u64;
+        if downloaded > MAX_DOWNLOAD_BYTES {
+            let _ = tokio::fs::remove_file(tmp_path).await;
+            return Err("Downloaded dataset exceeded 100 MB safety limit".into());
+        }
+        if let Err(e) = file.write_all(&chunk).await {
+            let _ = tokio::fs::remove_file(tmp_path).await;
+            return Err(format!("Disk write error: {e}"));
+        }
+        all_bytes.extend_from_slice(&chunk);
         if downloaded - last_emit >= 256 * 1024 || total.is_some_and(|t| downloaded >= t) {
             last_emit = downloaded;
             let _ = app.emit(
@@ -190,10 +206,18 @@ async fn stream_to_tmp(
             );
         }
     }
-    file.flush()
-        .await
-        .map_err(|e| format!("Flush failed: {e}"))?;
+    if let Err(e) = file.flush().await {
+        let _ = tokio::fs::remove_file(tmp_path).await;
+        return Err(format!("Flush failed: {e}"));
+    }
     Ok(all_bytes)
+}
+
+struct DownloadGuard<'a>(&'a AtomicBool);
+impl Drop for DownloadGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 #[tauri::command]
@@ -202,7 +226,18 @@ pub async fn download_dataset(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<DataStatusResponse, String> {
+    if state
+        .downloading
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Err("Another dataset download is already in progress.".into());
+    }
+    let _guard = DownloadGuard(&state.downloading);
+
     let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(180))
         .user_agent("Project-Zij-Desktop/0.1.0")
         .build()
         .map_err(|e| e.to_string())?;

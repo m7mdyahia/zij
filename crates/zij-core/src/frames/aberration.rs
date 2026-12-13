@@ -34,14 +34,13 @@ pub fn apply_annual_aberration(p_nat: Vec3, v_obs_km_s: Vec3, s_au: f64) -> Vec3
     let bm1 = (1.0 - v2).max(0.0).sqrt();
     let pdv = p.dot(v);
     let w1 = 1.0 + pdv / (1.0 + bm1);
-    // Gravitational potential factor (1 - 2*G*M_sun/(c^2 * s))
-    let gr = if s_au > 0.0 { 1.0 - SRS_AU / s_au } else { 1.0 };
-    let w2 = gr;
+    // Gravitational potential factor (2*G*M_sun/(c^2 * s)) in IAU SOFA iauAb
+    let w2 = if s_au > 0.0 { SRS_AU / s_au } else { 0.0 };
 
     let out = Vec3::new(
-        p.x * bm1 + w1 * v.x + w2 * (v.x - pdv * p.x) * 0.0,
-        p.y * bm1 + w1 * v.y,
-        p.z * bm1 + w1 * v.z,
+        p.x * bm1 + w1 * v.x + w2 * (v.x - pdv * p.x),
+        p.y * bm1 + w1 * v.y + w2 * (v.y - pdv * p.y),
+        p.z * bm1 + w1 * v.z + w2 * (v.z - pdv * p.z),
     );
     let r = out.norm();
     if r == 0.0 {

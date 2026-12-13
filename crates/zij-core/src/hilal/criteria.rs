@@ -66,11 +66,12 @@ pub fn evaluate_odeh(arcv_deg: f64, width_arcmin: f64) -> CriterionVerdict {
     }
 }
 
-/// Evaluates the **Yallop (1997)** criterion given topocentric Best-Time `arcv_deg` and `width_arcmin`.
-pub fn evaluate_yallop(arcv_deg: f64, width_arcmin: f64) -> CriterionVerdict {
-    let w = width_arcmin;
+/// Evaluates the **Yallop (1997)** criterion (HMNAO Technical Note 69) given
+/// **geocentric** Best-Time `arcv_deg` and **topocentric** crescent width `width_arcmin`.
+pub fn evaluate_yallop(geocentric_arcv_deg: f64, topocentric_width_arcmin: f64) -> CriterionVerdict {
+    let w = topocentric_width_arcmin;
     let arcv_ref = 11.8371 - 6.3226 * w + 0.7319 * w.powi(2) - 0.1018 * w.powi(3);
-    let q = (arcv_deg - arcv_ref) / 10.0;
+    let q = (geocentric_arcv_deg - arcv_ref) / 10.0;
     let category = if q > 0.216 {
         VisibilityCategory::EasilyNakedEye
     } else if q > -0.014 {
