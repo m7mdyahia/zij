@@ -1,0 +1,56 @@
+                         By the Name of Allah
+                    International Astronomical Center
+                   Accurate Times 5.7, By Mohammad Odeh
+
+* Settings:-
+- Calculations for Shawwal 1448 AH Waxing Crescent (New, Evening).
+- Crescent Visibility on: Monday  08/03/2027 CE
+- Calculations are Done at Best Time at:  18:05 LT
+- Calculations are Geocentric.
+- EGYPT Cairo, Long: 31:13:22.0, Lat: 30:03:25.0, Ele:50.0, Zone:2.00
+- Summer time is: Off
+- Height above mean sea-level affects rise and set events.
+- Refraction: Temp.: 10 °C   Pres.: 1010 mb   Humidity: 60 %   Temp.Rate: 0.0065 K/m
+- Delta T: 75.81 Second(s)
+==============================================================================
+
+- G. Conjunction Time: 08/03/2027 CE, 11:29 LT
+- Julian Date at Time of Calculations: 2461473.17020
+
+- Sunset:  18:00 LT                       G. Moon Age:   +06H 36M 
+- Moonset: 18:12 LT                       Moon Lag Time: +00H 12M 
+
+- G. Moon Right Ascension: +23H 22M 52S   G. Moon Declination: -01°:06':11"
+- G. Sun Right Ascension:  +23H 15M 19S   G. Sun Declination:  -04°:48':00"
+
+- G. Moon Longitude: +351°:02':09"        G. Moon Latitude: +02°:39':54"
+- G. Sun Longitude:  +347°:51':19"        G. Sun Latitude:  +00°:00':00"
+
+- G. Moon Altitude: +01°:14':53"          G. Moon Azimuth: +268°:00':09"
+- G. Sun Altitude:  -02°:13':58"          G. Sun Azimuth:  +265°:44':43"
+
+- G. Relative Altitude: +03°:28':52"      G. Elongation:  +04°:08':55"
+- G. Relative Azimuth:  +02°:15':26"      G. Phase Angle: +175°:50':25"
+
+- G. Crescent Width: +00°:00':02"         G. Moon Semi-Diameter:  +00°:15':11"
+- G. Illumination:   00.13 %              G. Horizontal Parallax: +00°:55':44"
+
+- G. Magnitude: -04.33                    G. Distance: 393427.31 Km
+
+- According to Odeh Criteria, using the following values at Best Time:
+  * Moon-Sun Topocentric Relative Altitude =+02°:33':19" (02.6°)
+  * Topocentric Crescent width = +00°:00':02" (0.03')
+  * q = -4.44
+
+  * The Crescent Visibility is: Not Visible Even With Optical Aid.
+
+==============================================================================
+
+* Remarks:-
+
+- Date format: dd/mm/yyyy.
+- The Prefix 'G.' means Geocentric, and 'T.' means Topocentric.
+- For New Crescent: Moon Lag Time = Moonset - Sunset.
+- For Old Crescent: Moon Lag Time = Sunrise - Moonrise.
+- For New Crescent: Best Time = Sunset + 4/9 (Moon Lag Time).
+- For Old Crescent: Best Time = Sunrise - 4/9 (Moon Lag Time).

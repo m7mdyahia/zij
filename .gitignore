@@ -1,0 +1,19 @@
+# Rust / Cargo
+target/
+
+# Node / Frontend / Tauri
+node_modules/
+dist/
+apps/desktop/src-tauri/gen/schemas/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

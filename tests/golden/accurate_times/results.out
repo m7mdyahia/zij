@@ -1,0 +1,36 @@
+                         By the Name of Allah
+                    International Astronomical Center
+                   Accurate Times 5.7, By Mohammad Odeh
+
+* Settings:-
+- Prayer times from:  13/12/2026 CE   To:  13/12/2026 CE
+- EGYPT Cairo, Long: 31:13:22.0, Lat: 30:03:25.0, Ele:50.0, Zone:2.00
+- No Summer Time.
+- Height above mean sea-level affects rise  and  set events.
+- Sub. Fajer: 0 Min, Sub. Shuroq: 0 Min, Add Dhohur: 0 Min, Add Asr: 0 Min, Add Maghreb: 0 Min
+- Fajer Angle: 18 ,  Isha Angle: 18 
+- Refraction: Temp.: 10 °C   Pres.: 1010 mb   Humidity: 60 %   Temp.Rate: 0.0065 K/m
+- Mazhab:  Standard
+- City Settings: 0 Km.
+- Delta T: 75.7 Second(s)
+=======================================================================
+
+  Date         Fajer    Shuroq     Dhohur    Aser     Maghreb    Isha
+              B. Twi.   Sunrise    Transit   -----    Sunset    E. Twi.
+
+13/12/2026     05:17     06:41     11:49     02:38     04:58     06:22
+=======================================================================
+
+* Remarks:-
+- Date format: dd/mm/yyyy.
+- The Symbol '*' before the date, refers to Summer Time.
+- Fajer: Beginning of Astronomical Twilight.
+- Shuroq: Sunrise.
+- Dhohur: Transit of Sun.
+- Maghreb: Sunset.
+- Isha: End of Astronomical Twilight.
+- ----: There is no event.
+- Up: The Sun is always above horizon.
+- Down: The Sun is always below horizon.
+- Bright: The sky is always bright.
+- Dark: The sky is always dark.

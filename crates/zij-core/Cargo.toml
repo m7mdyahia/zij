@@ -1,0 +1,19 @@
+[package]
+name = "zij-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust fundamental astronomy and Islamic astronomical calculation engine (Project Zij)"
+
+[features]
+default = ["std-fs", "parallel"]
+std-fs = []
+parallel = ["dep:rayon"]
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+rayon = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json.workspace = true

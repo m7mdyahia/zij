@@ -1,0 +1,11 @@
+[package]
+name = "zij-legacy-compat"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Test-only legacy Accurate Times (.ode) ephemeris and Tier 1 regression compatibility crate"
+
+[dependencies]
+zij-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true
