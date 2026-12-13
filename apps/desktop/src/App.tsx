@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Database, X } from 'lucide-react';
 import { AppShell } from './components/AppShell';
 import { DashboardView } from './views/DashboardView';
@@ -10,95 +10,89 @@ import { SunPath3DView } from './views/SunPath3DView';
 import { EclipseTelescopeView } from './views/EclipseTelescopeView';
 import { SettingsView } from './views/SettingsView';
 import {
+  DEFAULT_PREFERENCES,
+  loadInitialPreferences,
+  persistPreferencesLocal,
+  sanitizePreferences,
+  upsertSavedLocation,
+} from './services/preferences';
+import {
   fetchDataStatus,
   fetchWindowsLocation,
   isTauriRuntime,
+  loadDiskPreferences,
   openWindowsLocationSettings,
+  saveDiskPreferences,
 } from './services/zijBridge';
 import type {
   DataStatusResponse,
   Locale,
   NavSection,
   ObserverConfig,
+  SalatPreferences,
+  SavedLocationEntry,
   SystemLocationResponse,
+  UserPreferences,
 } from './types/zij';
 
-const OBSERVER_STORAGE_KEY = 'zij.observer.v1';
-const LOCALE_STORAGE_KEY = 'zij.locale.v1';
-
-const DEFAULT_OBSERVER: ObserverConfig = {
-  name: 'Cairo, Egypt',
-  latitudeDeg: 30.0569,
-  longitudeDeg: 31.2228,
-  elevationM: 50,
-  utcOffsetHours: 2,
-  timezoneIana: 'Africa/Cairo',
-  reverseGeocodeLocation: false,
-  cityDiameterKm: 0,
-  cityShiftMode: 'CenterSymmetric',
-  pressureMbar: 1010,
-  temperatureC: 10,
-  humidityPct: 60,
-  lapseRateKPerM: 0.0065,
-  wavelengthUm: 0.574,
-  deltaTModel: 'iers',
-};
-
-function loadSavedObserver(): ObserverConfig {
-  try {
-    const raw = localStorage.getItem(OBSERVER_STORAGE_KEY);
-    if (!raw) return DEFAULT_OBSERVER;
-    const parsed = JSON.parse(raw) as Partial<ObserverConfig>;
-    return {
-      ...DEFAULT_OBSERVER,
-      ...parsed,
-      latitudeDeg: Number.isFinite(parsed.latitudeDeg) ? parsed.latitudeDeg! : DEFAULT_OBSERVER.latitudeDeg,
-      longitudeDeg: Number.isFinite(parsed.longitudeDeg) ? parsed.longitudeDeg! : DEFAULT_OBSERVER.longitudeDeg,
-      elevationM: Number.isFinite(parsed.elevationM) ? parsed.elevationM! : DEFAULT_OBSERVER.elevationM,
-      utcOffsetHours: Number.isFinite(parsed.utcOffsetHours) ? parsed.utcOffsetHours! : DEFAULT_OBSERVER.utcOffsetHours,
-    };
-  } catch {
-    return DEFAULT_OBSERVER;
-  }
-}
-
-function loadSavedLocale(): Locale {
-  try {
-    const raw = localStorage.getItem(LOCALE_STORAGE_KEY);
-    return raw === 'ar' ? 'ar' : 'en';
-  } catch {
-    return 'en';
-  }
-}
-
 export function App() {
-  const [section, setSection] = useState<NavSection>('dashboard');
-  const [locale, setLocale] = useState<Locale>(loadSavedLocale);
-  const [observer, setObserver] = useState<ObserverConfig>(loadSavedObserver);
+  const [prefs, setPrefs] = useState<UserPreferences>(loadInitialPreferences);
   const [locating, setLocating] = useState(false);
   const [locationMeta, setLocationMeta] = useState<SystemLocationResponse | null>(null);
   const [locationError, setLocationError] = useState<string | null>(null);
   const [dataStatus, setDataStatus] = useState<DataStatusResponse | null>(null);
-  const [ephemPromptDismissed, setEphemPromptDismissed] = useState(false);
+  const [prefsDiskPath, setPrefsDiskPath] = useState<string | null>(null);
   const liveRust = isTauriRuntime();
+  const hydratedFromDiskRef = useRef(false);
 
+  const { activeSection: section, locale, observer, ephemPromptDismissed } = prefs;
+
+  // Hydrate authoritative disk preferences from `<app_data_dir>/preferences.json` on launch
+  useEffect(() => {
+    if (!liveRust) return;
+    let cancelled = false;
+    loadDiskPreferences()
+      .then((diskRaw) => {
+        if (cancelled) return;
+        hydratedFromDiskRef.current = true;
+        if (diskRaw !== null && diskRaw !== undefined) {
+          const clean = sanitizePreferences(diskRaw);
+          setPrefs(clean);
+          persistPreferencesLocal(clean);
+        } else {
+          void saveDiskPreferences(prefs).then((p) => {
+            if (!cancelled && p) setPrefsDiskPath(p);
+          });
+        }
+      })
+      .catch(() => {
+        hydratedFromDiskRef.current = true;
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveRust]);
+
+  // Apply RTL/LTR + lang attributes and keep localStorage + Tauri preferences.json synchronized
   useEffect(() => {
     document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = locale;
-    try {
-      localStorage.setItem(LOCALE_STORAGE_KEY, locale);
-    } catch {
-      // ignore storage errors
-    }
   }, [locale]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(OBSERVER_STORAGE_KEY, JSON.stringify(observer));
-    } catch {
-      // ignore storage errors
-    }
-  }, [observer]);
+    persistPreferencesLocal(prefs);
+    if (!liveRust) return;
+    const timer = window.setTimeout(() => {
+      if (!hydratedFromDiskRef.current) return;
+      void saveDiskPreferences(prefs)
+        .then((p) => {
+          if (p) setPrefsDiskPath(p);
+        })
+        .catch(() => {});
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [prefs, liveRust]);
 
   useEffect(() => {
     if (!liveRust) return;
@@ -106,6 +100,29 @@ export function App() {
       .then(setDataStatus)
       .catch(() => {});
   }, [liveRust, section]);
+
+  const setSection = (next: NavSection) =>
+    setPrefs((prev) => ({ ...prev, activeSection: next }));
+
+  const setLocale = (updater: Locale | ((prev: Locale) => Locale)) =>
+    setPrefs((prev) => ({
+      ...prev,
+      locale: typeof updater === 'function' ? updater(prev.locale) : updater,
+    }));
+
+  const setObserver = (
+    updater: ObserverConfig | ((prev: ObserverConfig) => ObserverConfig),
+  ) =>
+    setPrefs((prev) => ({
+      ...prev,
+      observer: typeof updater === 'function' ? updater(prev.observer) : updater,
+    }));
+
+  const updateSalatPrefs = (patch: Partial<SalatPreferences>) =>
+    setPrefs((prev) => ({
+      ...prev,
+      salat: { ...prev.salat, ...patch },
+    }));
 
   const handleDetectLocation = async () => {
     setLocating(true);
@@ -115,17 +132,25 @@ export function App() {
       const tzOffsetHours = Math.round((-new Date().getTimezoneOffset() / 60) * 4) / 4;
       const sysTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
       setLocationMeta(res);
-      setObserver((prev) => ({
-        ...prev,
-        name:
-          res.label ??
-          (locale === 'en' ? 'My Location (Device)' : 'موقعي الحالي'),
-        latitudeDeg: res.latitudeDeg,
-        longitudeDeg: res.longitudeDeg,
-        elevationM: res.elevationM !== null ? Math.max(0, Math.round(res.elevationM)) : prev.elevationM,
-        utcOffsetHours: tzOffsetHours,
-        timezoneIana: sysTz || prev.timezoneIana,
-      }));
+      setPrefs((prev) => {
+        const nextObs: ObserverConfig = {
+          ...prev.observer,
+          name:
+            res.label ??
+            (prev.locale === 'en' ? 'My Location (Device)' : 'موقعي الحالي'),
+          latitudeDeg: res.latitudeDeg,
+          longitudeDeg: res.longitudeDeg,
+          elevationM:
+            res.elevationM !== null ? Math.max(0, Math.round(res.elevationM)) : prev.observer.elevationM,
+          utcOffsetHours: tzOffsetHours,
+          timezoneIana: sysTz || prev.observer.timezoneIana,
+        };
+        return {
+          ...prev,
+          observer: nextObs,
+          savedLocations: upsertSavedLocation(prev.savedLocations, nextObs),
+        };
+      });
     } catch (e) {
       setLocationError(String(e));
     } finally {
@@ -138,6 +163,44 @@ export function App() {
       await openWindowsLocationSettings();
     } catch (e) {
       setLocationError(String(e));
+    }
+  };
+
+  const handleSaveCurrentLocation = () => {
+    setPrefs((prev) => ({
+      ...prev,
+      savedLocations: upsertSavedLocation(prev.savedLocations, prev.observer),
+    }));
+  };
+
+  const handleSelectSavedLocation = (entry: SavedLocationEntry) => {
+    setPrefs((prev) => ({
+      ...prev,
+      observer: entry.observer,
+    }));
+  };
+
+  const handleDeleteSavedLocation = (id: string) => {
+    setPrefs((prev) => ({
+      ...prev,
+      savedLocations: prev.savedLocations.filter((x) => x.id !== id),
+    }));
+  };
+
+  const handleResetPreferences = () => {
+    const fresh: UserPreferences = {
+      ...DEFAULT_PREFERENCES,
+      activeSection: 'settings',
+      locale: prefs.locale,
+    };
+    setPrefs(fresh);
+    persistPreferencesLocal(fresh);
+    if (liveRust) {
+      void saveDiskPreferences(fresh)
+        .then((p) => {
+          if (p) setPrefsDiskPath(p);
+        })
+        .catch(() => {});
     }
   };
 
@@ -183,7 +246,7 @@ export function App() {
             </button>
             <button
               type="button"
-              onClick={() => setEphemPromptDismissed(true)}
+              onClick={() => setPrefs((prev) => ({ ...prev, ephemPromptDismissed: true }))}
               className="p-1 rounded-lg text-amber-300/70 hover:text-amber-100 cursor-pointer"
               title={locale === 'en' ? 'Dismiss' : 'إخفاء'}
             >
@@ -201,21 +264,77 @@ export function App() {
           }
         />
       )}
-      {section === 'salat' && <SalatView locale={locale} observer={observer} />}
-      {section === 'hilal' && <HilalView locale={locale} observer={observer} />}
-      {section === 'hijri' && <HijriConverterView locale={locale} observer={observer} />}
+      {section === 'salat' && (
+        <SalatView
+          locale={locale}
+          observer={observer}
+          onChangeObserver={setObserver}
+          salatPrefs={prefs.salat}
+          onChangeSalatPrefs={updateSalatPrefs}
+        />
+      )}
+      {section === 'hilal' && (
+        <HilalView
+          locale={locale}
+          observer={observer}
+          hilalPrefs={prefs.hilal}
+          onChangeHilalPrefs={(patch) =>
+            setPrefs((prev) => ({ ...prev, hilal: { ...prev.hilal, ...patch } }))
+          }
+        />
+      )}
+      {section === 'hijri' && (
+        <HijriConverterView
+          locale={locale}
+          observer={observer}
+          hijriPrefs={prefs.hijri}
+          onChangeHijriPrefs={(patch) =>
+            setPrefs((prev) => ({ ...prev, hijri: { ...prev.hijri, ...patch } }))
+          }
+        />
+      )}
       {section === 'qiblah' && <QiblahView locale={locale} observer={observer} />}
       {section === 'sun_path_3d' && (
-        <SunPath3DView locale={locale} observer={observer} />
+        <SunPath3DView
+          locale={locale}
+          observer={observer}
+          salatPrefs={prefs.salat}
+          onChangeSalatPrefs={updateSalatPrefs}
+          sunPathPrefs={prefs.sunPath}
+          onChangeSunPathPrefs={(patch) =>
+            setPrefs((prev) => ({
+              ...prev,
+              sunPath: { ...prev.sunPath, ...patch },
+            }))
+          }
+        />
       )}
       {section === 'eclipse_telescope' && (
-        <EclipseTelescopeView locale={locale} observer={observer} />
+        <EclipseTelescopeView
+          locale={locale}
+          observer={observer}
+          telescopePrefs={prefs.telescope}
+          onChangeTelescopePrefs={(patch) =>
+            setPrefs((prev) => ({
+              ...prev,
+              telescope: { ...prev.telescope, ...patch },
+            }))
+          }
+        />
       )}
       {section === 'settings' && (
         <SettingsView
           locale={locale}
           observer={observer}
           onChangeObserver={setObserver}
+          savedLocations={prefs.savedLocations}
+          onSelectSavedLocation={handleSelectSavedLocation}
+          onSaveCurrentLocation={handleSaveCurrentLocation}
+          onDeleteSavedLocation={handleDeleteSavedLocation}
+          salatPrefs={prefs.salat}
+          onChangeSalatPrefs={updateSalatPrefs}
+          prefsDiskPath={prefsDiskPath}
+          onResetPreferences={handleResetPreferences}
           locating={locating}
           locationMeta={locationMeta}
           locationError={locationError}

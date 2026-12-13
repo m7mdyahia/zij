@@ -4442,7 +4442,7 @@ dependencies = [
 
 [[package]]
 name = "zij-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rayon",
  "serde",
@@ -4451,7 +4451,7 @@ dependencies = [
 
 [[package]]
 name = "zij-desktop-tauri"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "chrono-tz",

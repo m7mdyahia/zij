@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Crosshair,
+  ExternalLink,
   Globe,
   MapPin,
   RefreshCw,
@@ -9,13 +10,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { fetchHilal, fetchHilalWorldMap } from '../services/zijBridge';
+import { fetchHilal, fetchHilalWorldMap, openExternalUrl } from '../services/zijBridge';
 import worldLandRingsRaw from '../data/world-110m.json';
 import type {
   CrescentVisibility,
   DualCalendarDay,
   ExplainableResult,
   FastWorldMapResponse,
+  HilalPreferences,
   Locale,
   ObserverConfig,
   VisibilityCategory,
@@ -30,6 +32,8 @@ import type { GlossaryId } from '../data/glossary';
 interface HilalViewProps {
   locale: Locale;
   observer: ObserverConfig;
+  hilalPrefs: HilalPreferences;
+  onChangeHilalPrefs: (patch: Partial<HilalPreferences>) => void;
 }
 
 const WORLD_LAND_RINGS = worldLandRingsRaw as number[][][];
@@ -231,6 +235,10 @@ function metricSymbol(criterion: string): string {
   return 'Δ';
 }
 
+function fmtMetric(val: number | null | undefined, digits = 2): string {
+  return typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : '—';
+}
+
 /** Exact zij-core threshold classification on an interpolated continuous metric */
 function classifyContinuousMetric(criterion: string, m: number): number | null {
   const c = criterion.toLowerCase();
@@ -364,11 +372,14 @@ interface PinnedInspection {
   error: string | null;
 }
 
-export function HilalView({ locale, observer }: HilalViewProps) {
+export function HilalView({
+  locale,
+  observer,
+  hilalPrefs,
+  onChangeHilalPrefs,
+}: HilalViewProps) {
   const [dateStr, setDateStr] = useState(localTodayIso);
-  const [criterion, setCriterion] = useState<string>('Odeh');
-  const [waxing, setWaxing] = useState(true);
-  const [frame, setFrame] = useState<'topocentric' | 'geocentric'>('topocentric');
+  const { criterion, waxing, frame } = hilalPrefs;
   const [result, setResult] = useState<ExplainableResult<CrescentVisibility> | null>(null);
   const [mapData, setMapData] = useState<FastWorldMapResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -491,6 +502,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
         width: MAP_GRID_W,
         height: MAP_GRID_H,
         deltaTModel: observer.deltaTModel,
+        atmosphereEnabled: observer.atmosphereEnabled ?? true,
       });
       if (seq === mapReqSeqRef.current) {
         setMapData(grid);
@@ -504,7 +516,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
         setMapLoading(false);
       }
     }
-  }, [dateStr, waxing, criterion, observer.deltaTModel]);
+  }, [dateStr, waxing, criterion, observer.deltaTModel, observer.atmosphereEnabled]);
 
   useEffect(() => {
     void loadLocal();
@@ -978,7 +990,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
 
           <div className="inline-flex rounded-xl bg-slate-900 border border-slate-700/80 p-1 text-xs">
             <button
-              onClick={() => setWaxing(true)}
+              onClick={() => onChangeHilalPrefs({ waxing: true })}
               className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
                 waxing ? 'bg-amber-500/20 text-amber-300' : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -986,7 +998,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
               {locale === 'en' ? 'Waxing (New)' : 'هلال أول الشهر'}
             </button>
             <button
-              onClick={() => setWaxing(false)}
+              onClick={() => onChangeHilalPrefs({ waxing: false })}
               className={`px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
                 !waxing ? 'bg-amber-500/20 text-amber-300' : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -998,7 +1010,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
           {/* Topocentric / Geocentric Switch */}
           <div className="inline-flex items-center rounded-xl bg-slate-900 border border-slate-700/80 p-1 text-xs">
             <button
-              onClick={() => setFrame('topocentric')}
+              onClick={() => onChangeHilalPrefs({ frame: 'topocentric' })}
               className={`px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
                 !isGeo ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -1007,7 +1019,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
               {isEn ? 'Topocentric' : 'سطحي'}
             </button>
             <button
-              onClick={() => setFrame('geocentric')}
+              onClick={() => onChangeHilalPrefs({ frame: 'geocentric' })}
               className={`px-2.5 py-1.5 rounded-lg cursor-pointer transition-colors ${
                 isGeo ? 'bg-sky-500/20 text-sky-300' : 'text-slate-400 hover:text-slate-200'
               }`}
@@ -1019,7 +1031,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
 
           <select
             value={criterion}
-            onChange={(e) => setCriterion(e.target.value)}
+            onChange={(e) => onChangeHilalPrefs({ criterion: e.target.value })}
             className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-700/80 text-sm text-slate-100"
           >
             {CRITERIA.map((c) => (
@@ -1139,11 +1151,11 @@ export function HilalView({ locale, observer }: HilalViewProps) {
                   role="button"
                   tabIndex={0}
                   key={cv.criterion}
-                  onClick={() => setCriterion(selectValue)}
+                  onClick={() => onChangeHilalPrefs({ criterion: selectValue })}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setCriterion(selectValue);
+                      onChangeHilalPrefs({ criterion: selectValue });
                     }
                   }}
                   className={`text-start p-3.5 rounded-xl border transition-colors cursor-pointer ${
@@ -1168,11 +1180,24 @@ export function HilalView({ locale, observer }: HilalViewProps) {
                   <div className="mt-1.5 text-xs font-medium text-amber-200">
                     {getCriterionCategoryLabel(cv.criterion, cv.category, locale)}
                   </div>
-                  <div className="mt-1 text-[11px] font-mono text-slate-400">
+                  <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-mono text-slate-400">
                     <Num>
-                      {metricSymbol(cv.criterion)}:{' '}
-                      {Number.isFinite(cv.metric) ? cv.metric.toFixed(2) : '—'}
+                      {metricSymbol(cv.criterion)}: {fmtMetric(cv.metric, 2)}
                     </Num>
+                    {cv.criterion.toLowerCase() === 'saao' && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void openExternalUrl('https://astronomycenter.net/pdf/saao_2001.pdf');
+                        }}
+                        title="Caldwell & Laney (2001) SAAO Paper (PDF)"
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/90 hover:bg-slate-800 border border-slate-700/80 hover:border-amber-500/40 text-[10px] font-sans text-amber-200 cursor-pointer shrink-0"
+                      >
+                        <span>{isEn ? 'Caldwell & Laney (2001)' : 'كالدويل ولاني (2001)'}</span>
+                        <ExternalLink className="w-2.5 h-2.5 text-amber-300" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -1522,9 +1547,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
                         }}
                       />
                       <Num className="font-mono">
-                        {Number.isFinite((isGeo ? pinned.data.geocentric_odeh : pinned.data.odeh).metric)
-                          ? (isGeo ? pinned.data.geocentric_odeh : pinned.data.odeh).metric.toFixed(2)
-                          : '—'}
+                        {fmtMetric((isGeo ? pinned.data.geocentric_odeh : pinned.data.odeh).metric, 2)}
                       </Num>
                     </div>
                   </div>
@@ -1544,9 +1567,7 @@ export function HilalView({ locale, observer }: HilalViewProps) {
                         }}
                       />
                       <Num className="font-mono">
-                        {Number.isFinite((isGeo ? pinned.data.geocentric_yallop : pinned.data.yallop).metric)
-                          ? (isGeo ? pinned.data.geocentric_yallop : pinned.data.yallop).metric.toFixed(2)
-                          : '—'}
+                        {fmtMetric((isGeo ? pinned.data.geocentric_yallop : pinned.data.yallop).metric, 2)}
                       </Num>
                     </div>
                   </div>

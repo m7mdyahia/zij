@@ -16,6 +16,7 @@ import type {
   DualMonthGrid,
   HijriCalendarMethod,
   HijriMethodResult,
+  HijriPreferences,
   Locale,
   ObserverConfig,
 } from '../types/zij';
@@ -25,6 +26,8 @@ import { ExplainTerm } from '../components/ExplainTerm';
 interface HijriConverterViewProps {
   locale: Locale;
   observer: ObserverConfig;
+  hijriPrefs: HijriPreferences;
+  onChangeHijriPrefs: (patch: Partial<HijriPreferences>) => void;
 }
 
 const HIJRI_MONTHS_EN = [
@@ -159,7 +162,12 @@ function parseStrictIsoDate(iso: string): { year: number; month: number; day: nu
   return { year, month, day };
 }
 
-export function HijriConverterView({ locale, observer }: HijriConverterViewProps) {
+export function HijriConverterView({
+  locale,
+  observer,
+  hijriPrefs,
+  onChangeHijriPrefs,
+}: HijriConverterViewProps) {
   const isEn = locale === 'en';
   const now = new Date();
 
@@ -174,7 +182,7 @@ export function HijriConverterView({ locale, observer }: HijriConverterViewProps
   const [error, setError] = useState<string | null>(null);
 
   // Dual Monthly Calendar Grid state
-  const [calMethod, setCalMethod] = useState<HijriCalendarMethod>('UmmAlQura');
+  const calMethod = hijriPrefs.calendarMethod;
   const [calYear, setCalYear] = useState(() => now.getFullYear());
   const [calMonth, setCalMonth] = useState(() => now.getMonth() + 1);
   const [grid, setGrid] = useState<DualMonthGrid | null>(null);
@@ -522,7 +530,7 @@ export function HijriConverterView({ locale, observer }: HijriConverterViewProps
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <select
               value={calMethod}
-              onChange={(e) => setCalMethod(e.target.value as HijriCalendarMethod)}
+              onChange={(e) => onChangeHijriPrefs({ calendarMethod: e.target.value as HijriCalendarMethod })}
               className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-200"
             >
               <option value="UmmAlQura">{isEn ? '4. Official Umm al-Qura' : '4. أم القرى الرسمي'}</option>

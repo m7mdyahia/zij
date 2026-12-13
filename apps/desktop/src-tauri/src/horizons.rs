@@ -262,6 +262,7 @@ $$EOE";
             lapse_rate_k_per_m: 0.0065,
             wavelength_um: 0.574,
             delta_t_model: Some("iers".into()),
+            atmosphere_enabled: true,
         };
 
         let (eph, dt_provider) = state.snapshot_providers(Some("iers"));

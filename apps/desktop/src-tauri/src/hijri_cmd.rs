@@ -6,7 +6,6 @@ use zij_core::hijri::{
     compute_dual_month_grid, convert_gregorian_all_methods, convert_hijri_all_methods,
     DualMonthGrid, HijriCalendarMethod, HijriConversionComparison, HijriMethodResult,
 };
-use zij_core::refraction::HohenkerkSinclairRefraction;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,8 +51,8 @@ pub async fn convert_gregorian_to_hijri_all_cmd(
 ) -> Result<HijriConversionComparison, String> {
     let obs = req.observer.to_location_for_date(req.year, req.month, req.day)?;
     let (eph, dt) = state.snapshot_providers(req.observer.delta_t_model.as_deref());
+    let refr = req.observer.refraction_model();
     tokio::task::spawn_blocking(move || {
-        let refr = HohenkerkSinclairRefraction;
         convert_gregorian_all_methods(
             req.year,
             req.month,
@@ -61,7 +60,7 @@ pub async fn convert_gregorian_to_hijri_all_cmd(
             &obs,
             eph.as_ref(),
             dt.as_ref(),
-            &refr,
+            refr,
         )
         .map_err(|e| e.to_string())
     })
@@ -76,8 +75,8 @@ pub async fn convert_hijri_to_gregorian_all_cmd(
 ) -> Result<Vec<HijriMethodResult>, String> {
     let obs = req.observer.to_location()?;
     let (eph, dt) = state.snapshot_providers(req.observer.delta_t_model.as_deref());
+    let refr = req.observer.refraction_model();
     tokio::task::spawn_blocking(move || {
-        let refr = HohenkerkSinclairRefraction;
         convert_hijri_all_methods(
             req.hijri_year,
             req.hijri_month,
@@ -85,7 +84,7 @@ pub async fn convert_hijri_to_gregorian_all_cmd(
             &obs,
             eph.as_ref(),
             dt.as_ref(),
-            &refr,
+            refr,
         )
         .map_err(|e| e.to_string())
     })
@@ -100,8 +99,8 @@ pub async fn get_dual_month_grid_cmd(
 ) -> Result<DualMonthGrid, String> {
     let obs = req.observer.to_location_for_date(req.year, req.month, 1)?;
     let (eph, dt) = state.snapshot_providers(req.observer.delta_t_model.as_deref());
+    let refr = req.observer.refraction_model();
     tokio::task::spawn_blocking(move || {
-        let refr = HohenkerkSinclairRefraction;
         let method = parse_method(&req.method);
         compute_dual_month_grid(
             req.year,
@@ -110,7 +109,7 @@ pub async fn get_dual_month_grid_cmd(
             &obs,
             eph.as_ref(),
             dt.as_ref(),
-            &refr,
+            refr,
         )
         .map_err(|e| e.to_string())
     })

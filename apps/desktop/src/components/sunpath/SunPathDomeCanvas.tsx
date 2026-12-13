@@ -3,23 +3,20 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { Html, Line, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import type { AnnualSunMesh, Locale, SkyEventMarker, SkyPoint } from '../../types/zij';
+import type {
+  AnnualSunMesh,
+  Locale,
+  SceneToggles,
+  SkyEventMarker,
+  SkyPoint,
+} from '../../types/zij';
+
+export type { SceneToggles };
 
 export const DOME_RADIUS = 10;
 export const GNOMON_HEIGHT = 1.5;
 
 export type CameraPreset = 'perspective' | 'top' | 'south' | 'west_hilal' | 'fit';
-
-export interface SceneToggles {
-  annualBand: boolean;
-  analemmas: boolean;
-  belowHorizon: boolean;
-  prayerNodes: boolean;
-  qiblahAndAsrRings: boolean;
-  moonArc: boolean;
-  angleGuides: boolean;
-  massingBlock: boolean;
-}
 
 interface SunPathDomeCanvasProps {
   locale: Locale;

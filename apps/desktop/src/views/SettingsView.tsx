@@ -1,24 +1,36 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import {
+  BookmarkPlus,
   CheckCircle2,
   CloudDownload,
   Database,
   ExternalLink,
+  HardDrive,
   Loader2,
   LocateFixed,
   RefreshCw,
+  RotateCcw,
+  X,
 } from 'lucide-react';
 import type {
   CityShiftMode,
   DataStatusResponse,
   DeltaTModel,
   DownloadProgressEvent,
+  HighLatMethodId,
   Locale,
   ObserverConfig,
+  SalatConventionId,
+  SalatPreferences,
+  SavedLocationEntry,
   SystemLocationResponse,
 } from '../types/zij';
 import { downloadDataset, fetchDataStatus, isTauriRuntime } from '../services/zijBridge';
+import {
+  buildSalatConventionPatch,
+  getEffectiveSalatAngles,
+} from '../services/preferences';
 import { ExplainTerm } from '../components/ExplainTerm';
 import { Num } from '../components/Num';
 
@@ -26,6 +38,14 @@ interface SettingsViewProps {
   locale: Locale;
   observer: ObserverConfig;
   onChangeObserver: (next: ObserverConfig) => void;
+  savedLocations: SavedLocationEntry[];
+  onSelectSavedLocation: (entry: SavedLocationEntry) => void;
+  onSaveCurrentLocation: () => void;
+  onDeleteSavedLocation: (id: string) => void;
+  salatPrefs: SalatPreferences;
+  onChangeSalatPrefs: (patch: Partial<SalatPreferences>) => void;
+  prefsDiskPath: string | null;
+  onResetPreferences: () => void;
   locating: boolean;
   locationMeta: SystemLocationResponse | null;
   locationError: string | null;
@@ -127,6 +147,14 @@ export function SettingsView({
   locale,
   observer,
   onChangeObserver,
+  savedLocations,
+  onSelectSavedLocation,
+  onSaveCurrentLocation,
+  onDeleteSavedLocation,
+  salatPrefs,
+  onChangeSalatPrefs,
+  prefsDiskPath,
+  onResetPreferences,
   locating,
   locationMeta,
   locationError,
@@ -137,6 +165,15 @@ export function SettingsView({
   const [busyKind, setBusyKind] = useState<'de440s' | 'iers_finals' | null>(null);
   const [progress, setProgress] = useState<DownloadProgressEvent | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const effectiveAngles = getEffectiveSalatAngles(salatPrefs);
+
+  const updateOffset = (key: keyof SalatPreferences['offsets'], val: number) => {
+    onChangeSalatPrefs({
+      offsets: { ...salatPrefs.offsets, [key]: val },
+    });
+  };
 
   const update = <K extends keyof ObserverConfig>(key: K, value: ObserverConfig[K]) => {
     onChangeObserver({ ...observer, [key]: value });
@@ -388,6 +425,59 @@ export function SettingsView({
             )}
           </div>
         )}
+        {/* Saved / Recent Locations Bar */}
+        <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-slate-300">
+              {locale === 'en' ? 'Saved & Recent Locations' : 'المواقع المحفوظة والأخيرة'}
+            </span>
+            <button
+              type="button"
+              onClick={onSaveCurrentLocation}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-amber-200 cursor-pointer"
+            >
+              <BookmarkPlus className="w-3.5 h-3.5" />
+              <span>{locale === 'en' ? 'Save Current Location' : 'حفظ الموقع الحالي'}</span>
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {savedLocations.map((entry) => {
+              const isActive =
+                Math.abs(entry.observer.latitudeDeg - observer.latitudeDeg) < 0.005 &&
+                Math.abs(entry.observer.longitudeDeg - observer.longitudeDeg) < 0.005;
+              return (
+                <div
+                  key={entry.id}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs ${
+                    isActive
+                      ? 'bg-amber-500/20 border-amber-400/50 text-amber-200'
+                      : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectSavedLocation(entry)}
+                    className="cursor-pointer text-start"
+                    title={`${entry.observer.latitudeDeg.toFixed(3)}, ${entry.observer.longitudeDeg.toFixed(3)}`}
+                  >
+                    {entry.observer.name}
+                  </button>
+                  {savedLocations.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteSavedLocation(entry.id)}
+                      className="text-slate-500 hover:text-rose-300 cursor-pointer"
+                      aria-label={locale === 'en' ? `Remove ${entry.observer.name}` : `حذف ${entry.observer.name}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
           <label className="space-y-1">
             <span className="text-xs text-slate-400">
@@ -491,8 +581,8 @@ export function SettingsView({
               </option>
               <option value="WestEdgeLegacy">
                 {locale === 'en'
-                  ? 'WestEdgeLegacy (+D Morning — AT Parity)'
-                  : 'الحافة الغربية (+D للصباح — توافق Accurate Times)'}
+                  ? 'WestEdgeLegacy (+D Morning)'
+                  : 'الحافة الغربية (+D للصباح)'}
               </option>
             </select>
           </label>
@@ -514,13 +604,33 @@ export function SettingsView({
 
       {/* Atmosphere & Delta T */}
       <section className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-4">
-        <h3 className="text-sm font-semibold text-amber-300">
-          <ExplainTerm id="hohenkerk_sinclair" locale={locale}>
-            {locale === 'en' ? 'Atmosphere (Hohenkerk & Sinclair)' : 'الغلاف الجوي (هوهنكيرك وسينكلير)'}
-          </ExplainTerm>{' '}
-          &amp; {locale === 'en' ? 'Time Scale' : 'المقياس الزمني'}
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-sm font-semibold text-amber-300">
+            <ExplainTerm id="hohenkerk_sinclair" locale={locale}>
+              {locale === 'en' ? 'Atmosphere (Hohenkerk & Sinclair)' : 'الغلاف الجوي (هوهنكيرك وسينكلير)'}
+            </ExplainTerm>{' '}
+            &amp; {locale === 'en' ? 'Time Scale' : 'المقياس الزمني'}
+          </h3>
+          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950/70 border border-slate-800 text-xs text-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={observer.atmosphereEnabled ?? true}
+              onChange={(e) => update('atmosphereEnabled', e.target.checked)}
+              className="accent-amber-400"
+            />
+            <span>
+              {locale === 'en'
+                ? 'Include Atmospheric Refraction Effect'
+                : 'تفعيل الأثر الجوي والانكسار'}
+            </span>
+          </label>
+        </div>
+
+        <div
+          className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm transition-opacity ${
+            observer.atmosphereEnabled === false ? 'opacity-50' : ''
+          }`}
+        >
           <NumericField
             label={locale === 'en' ? 'Pressure (mbar)' : 'الضغط الجوي (مليبار)'}
             value={observer.pressureMbar}
@@ -581,6 +691,256 @@ export function SettingsView({
               </option>
             </select>
           </label>
+        </div>
+      </section>
+
+      {/* Default Prayer Calculation Preferences & Offsets */}
+      <section className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-amber-300">
+            {locale === 'en' ? 'Prayer Calculation Method & Precaution Offsets' : 'طريقة حساب مواقيت الصلاة والاحتياط'}
+          </h3>
+          <span className="text-[11px] text-slate-400">
+            {locale === 'en' ? 'Shared & auto-saved across Salat and 3D Sun-Path' : 'تُحفظ تلقائياً وتُستخدم في المواقيت ومسار الشمس'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+          <label className="space-y-1">
+            <span className="text-xs text-slate-400">
+              {locale === 'en' ? 'Prayer Convention' : 'طريقة الحساب (الهيئة)'}
+            </span>
+            <select
+              value={salatPrefs.convention}
+              onChange={(e) =>
+                onChangeSalatPrefs(
+                  buildSalatConventionPatch(e.target.value as SalatConventionId, salatPrefs),
+                )
+              }
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100"
+            >
+              <option value="AccurateTimesDefault">
+                {locale === 'en' ? 'Default (18° / 18°)' : 'الافتراضي (18° / 18°)'}
+              </option>
+              <option value="MWL">
+                {locale === 'en' ? 'Muslim World League (18° / 17°)' : 'رابطة العالم الإسلامي (18° / 17°)'}
+              </option>
+              <option value="Egyptian">
+                {locale === 'en' ? 'Egyptian General Authority (19.5° / 17.5°)' : 'الهيئة المصرية للمساحة (19.5° / 17.5°)'}
+              </option>
+              <option value="UmmAlQura">
+                {locale === 'en' ? 'Umm al-Qura (18.5° / +90m, +120m Ramadan)' : 'أم القرى (18.5° / +90د، +120د رمضان)'}
+              </option>
+              <option value="ISNA">ISNA (15° / 15°)</option>
+              <option value="Karachi">{locale === 'en' ? 'Karachi (18° / 18°)' : 'كراتشي (18° / 18°)'}</option>
+              <option value="Diyanet">{locale === 'en' ? 'Diyanet (18° / 17°)' : 'ديانت تركيا (18° / 17°)'}</option>
+              <option value="Tehran">{locale === 'en' ? 'Tehran (17.7° / 4.5° / 14°)' : 'طهران (17.7° / 4.5° / 14°)'}</option>
+              <option value="Moonsighting">{locale === 'en' ? 'Moonsighting (18° / 18°)' : 'لجنة تحري الهلال (18° / 18°)'}</option>
+              <option value="Custom">
+                {locale === 'en'
+                  ? `Custom (${effectiveAngles.fajrDeg}° / ${effectiveAngles.ishaDeg}°)`
+                  : `زوايا مخصصة (${effectiveAngles.fajrDeg}° / ${effectiveAngles.ishaDeg}°)`}
+              </option>
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="text-xs text-slate-400">
+              {locale === 'en' ? 'Asr Jurisprudence (Madhab)' : 'مذهب العصر'}
+            </span>
+            <select
+              value={salatPrefs.asrMadhab}
+              onChange={(e) =>
+                onChangeSalatPrefs({ asrMadhab: e.target.value as 'Standard' | 'Hanafi' })
+              }
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100"
+            >
+              <option value="Standard">{locale === 'en' ? 'Standard (Shafiʿi / Maliki / Hanbali)' : 'الجمهور'}</option>
+              <option value="Hanafi">{locale === 'en' ? 'Hanafi' : 'الحنفي'}</option>
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="text-xs text-slate-400">
+              {locale === 'en' ? 'High-Latitude Fallback' : 'قاعدة خطوط العرض العليا'}
+            </span>
+            <select
+              value={salatPrefs.highLatitude}
+              onChange={(e) =>
+                onChangeSalatPrefs({ highLatitude: e.target.value as HighLatMethodId })
+              }
+              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700/80 text-slate-100"
+            >
+              <option value="NearestLatitudeMWL2009">{locale === 'en' ? 'MWL 2009 (48°)' : 'رابطة العالم 2009 (48°)'}</option>
+              <option value="MiddleOfNight">{locale === 'en' ? 'Middle of Night (1/2)' : 'منتصف الليل'}</option>
+              <option value="OneSeventh">{locale === 'en' ? 'One-Seventh of Night (1/7)' : 'سُبع الليل'}</option>
+              <option value="AngleBased">{locale === 'en' ? 'Angle-Based' : 'التقدير النسبي للزاوية'}</option>
+              <option value="None">{locale === 'en' ? 'None (Raw Astronomical)' : 'بدون تقدير'}</option>
+            </select>
+          </label>
+
+          <NumericField
+            label={locale === 'en' ? 'Fajr Depression Angle (°)' : 'زاوية الفجر (°)'}
+            value={effectiveAngles.fajrDeg}
+            step="0.1"
+            min={1}
+            max={30}
+            onCommit={(n) =>
+              onChangeSalatPrefs({
+                convention: 'Custom',
+                customFajrAngleDeg: n,
+                customIshaAngleDeg: effectiveAngles.ishaDeg,
+              })
+            }
+          />
+          <NumericField
+            label={
+              effectiveAngles.usesFixedIshaInterval
+                ? locale === 'en'
+                  ? 'Isha Angle (°) — overrides +90/+120m'
+                  : 'زاوية العشاء (°) — يلغي +90/+120 د'
+                : locale === 'en'
+                  ? 'Isha Depression Angle (°)'
+                  : 'زاوية العشاء (°)'
+            }
+            value={effectiveAngles.ishaDeg}
+            step="0.1"
+            min={1}
+            max={30}
+            onCommit={(n) =>
+              onChangeSalatPrefs({
+                convention: 'Custom',
+                customFajrAngleDeg: effectiveAngles.fajrDeg,
+                customIshaAngleDeg: n,
+              })
+            }
+          />
+
+          <label className="flex items-center gap-2 text-xs text-slate-300 pt-5 cursor-pointer sm:col-span-2 lg:col-span-3">
+            <input
+              type="checkbox"
+              checked={salatPrefs.elevationAffectsRiseSet}
+              onChange={(e) => onChangeSalatPrefs({ elevationAffectsRiseSet: e.target.checked })}
+              className="accent-amber-400"
+            />
+            <span>
+              {locale === 'en'
+                ? 'Apply observer elevation horizon dip to Shurooq & Maghrib (leave off for flat city-wide timetables)'
+                : 'تطبيق انخفاض الأفق الناتج عن الارتفاع على الشروق والمغرب (اتركه معطلاً لتقويمات المدن المسطحة)'}
+            </span>
+          </label>
+        </div>
+
+        <div className="pt-3 border-t border-slate-800/80 space-y-2">
+          <div className="text-xs text-slate-400">
+            {locale === 'en' ? 'Manual Precaution Offsets (minutes)' : 'إزاحات الاحتياط اليدوية (بالدقائق)'}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            <NumericField
+              label={locale === 'en' ? 'Fajr' : 'الفجر'}
+              value={salatPrefs.offsets.fajrMin}
+              step="0.5"
+              min={-60}
+              max={60}
+              onCommit={(n) => updateOffset('fajrMin', n)}
+            />
+            <NumericField
+              label={locale === 'en' ? 'Shurooq' : 'الشروق'}
+              value={salatPrefs.offsets.shurooqMin}
+              step="0.5"
+              min={-60}
+              max={60}
+              onCommit={(n) => updateOffset('shurooqMin', n)}
+            />
+            <NumericField
+              label={locale === 'en' ? 'Dhuhr' : 'الظهر'}
+              value={salatPrefs.offsets.dhuhrMin}
+              step="0.5"
+              min={-60}
+              max={60}
+              onCommit={(n) => updateOffset('dhuhrMin', n)}
+            />
+            <NumericField
+              label={locale === 'en' ? 'Asr' : 'العصر'}
+              value={salatPrefs.offsets.asrMin}
+              step="0.5"
+              min={-60}
+              max={60}
+              onCommit={(n) => updateOffset('asrMin', n)}
+            />
+            <NumericField
+              label={locale === 'en' ? 'Maghrib' : 'المغرب'}
+              value={salatPrefs.offsets.maghribMin}
+              step="0.5"
+              min={-60}
+              max={60}
+              onCommit={(n) => updateOffset('maghribMin', n)}
+            />
+            <NumericField
+              label={locale === 'en' ? 'Isha' : 'العشاء'}
+              value={salatPrefs.offsets.ishaMin}
+              step="0.5"
+              min={-60}
+              max={60}
+              onCommit={(n) => updateOffset('ishaMin', n)}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* Preferences Auto-Save & Reset */}
+      <section className="p-5 rounded-2xl bg-slate-900/60 border border-slate-800/80 flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold text-amber-300 flex items-center gap-2">
+            <HardDrive className="w-4 h-4" />
+            <span>{locale === 'en' ? 'Preferences Persistence' : 'حفظ التفضيلات والاستعادة'}</span>
+          </h3>
+          <p className="text-xs text-slate-400">
+            {locale === 'en'
+              ? 'Language, active tab, saved locations, prayer method, and view options are saved automatically.'
+              : 'تُحفظ اللغة، التبويب النشط، المواقع، طريقة حساب الصلاة، وخيارات العرض تلقائياً.'}
+          </p>
+          <p className="text-[11px] font-mono text-slate-500 break-all" dir="ltr">
+            {prefsDiskPath
+              ? `Disk: ${prefsDiskPath}`
+              : isTauriRuntime()
+                ? 'Storage: AppData preferences.json + localStorage'
+                : 'Storage: Browser localStorage'}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {confirmReset ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  onResetPreferences();
+                  setConfirmReset(false);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-xs font-medium text-rose-200 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{locale === 'en' ? 'Confirm Reset' : 'تأكيد الاستعادة'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300 cursor-pointer"
+              >
+                {locale === 'en' ? 'Cancel' : 'إلغاء'}
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-xs text-slate-200 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{locale === 'en' ? 'Reset All Preferences' : 'إعادة ضبط التفضيلات'}</span>
+            </button>
+          )}
         </div>
       </section>
     </div>

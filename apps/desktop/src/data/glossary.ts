@@ -59,7 +59,13 @@ export type GlossaryId =
   | 'topocentric_vs_geocentric'
   | 'sunset_moonset_lag'
   | 'moon_age'
-  | 'lunar_semi_diameter';
+  | 'lunar_semi_diameter'
+  | 'salat_fajr'
+  | 'salat_shurooq'
+  | 'salat_dhuhr'
+  | 'salat_asr'
+  | 'salat_maghrib'
+  | 'salat_isha';
 
 export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
   jd_utc: {
@@ -629,21 +635,21 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
     id: 'saao_criterion',
     en: {
       title: 'SAAO Crescent Criterion (Caldwell & Laney 2001)',
-      subtitle: 'South African Astronomical Observatory ARCV–DAZ Model',
+      subtitle: 'South African Astronomical Observatory Lower-Limb DALT–DAZ Model',
       explanation:
-        'Derived by John Caldwell and David Laney at the South African Astronomical Observatory from global sighting records. It compares topocentric Arc of Vision (ARCV) against quadratic curves of Relative Azimuth (DAZ): the farther the Moon lies horizontally from the Sun’s twilight glow, the lower the altitude needed for sighting.',
-      formula: 'ARCV_naked = 10.3 − 0.0157·DAZ²,  ARCV_opt = 5.11 − 0.0145·DAZ²',
+        'Derived by John Caldwell and David Laney (2001) at the South African Astronomical Observatory from global sighting records. At sunset (or sunrise), it compares the apparent refracted altitude of the Moon’s lower limb (DALT = h_app − SD) against Table 1 thresholds of Relative Azimuth (DAZ = |Az☾ − Az☉|); optical aid lowers the naked-eye curve by 1.90°.',
+      formula: 'DALT_naked(DAZ): 8.19° (@0°) → 4.33° (@21°);  DALT_opt = DALT_naked − 1.90°',
       sources: [
         { label: 'Caldwell & Laney (2001): First Visibility of the Lunar Crescent', url: 'https://astronomycenter.net/pdf/saao_2001.pdf', kind: 'paper' },
         { label: 'Caldwell (2012): Moonset Lag with Arc of Light', url: 'https://astronomycenter.net/pdf/caldwell_2012.pdf', kind: 'paper' },
       ],
     },
     ar: {
-      title: 'معيار مرصد جنوب أفريقيا (SAAO — 2001)',
-      subtitle: 'نموذج كالدويل ولاني لقوس الرؤية وفرق السمت',
+      title: 'معيار مرصد جنوب أفريقيا (كالدويل ولاني — SAAO 2001)',
+      subtitle: 'نموذج كالدويل ولاني للارتفاع الظاهري للحافة السفلى وفرق السمت',
       explanation:
-        'طوره جون كالدويل وديفيد لاني في مرصد جنوب أفريقيا الفلكي اعتماداً على سجلات الرصد العالمية. يقارن قوس الرؤية السطحي (ARCV) بعتبات تربيعية لفرق السمت (DAZ)؛ فكلما ابتعد القمر أفقياً عن وهج الشمس عند الأفق قلّ الارتفاع اللازم لرؤيته.',
-      formula: 'ARCV_naked = 10.3 − 0.0157·DAZ²,  ARCV_opt = 5.11 − 0.0145·DAZ²',
+        'طوره جون كالدويل وديفيد لاني (2001) في مرصد جنوب أفريقيا الفلكي اعتماداً على سجلات الرصد العالمية. يقارن الارتفاع الظاهري للحافة السفلى للقمر عند الغروب بعد تصحيح الانكسار (DALT = h_app − SD) بجدول عتبات فرق السمت (DAZ)؛ ويخفض الرصد بالتلسكوب العتبة بمقدار 1.90°.',
+      formula: 'DALT_naked(DAZ): 8.19° (@0°) → 4.33° (@21°);  DALT_opt = DALT_naked − 1.90°',
       sources: [
         { label: 'كالدويل ولاني (2001): الرؤية الأولى لهلال القمر (SAAO)', url: 'https://astronomycenter.net/pdf/saao_2001.pdf', kind: 'paper' },
         { label: 'كالدويل (2012): مكث الهلال والاستطالة للتنبؤ بالرؤية', url: 'https://astronomycenter.net/pdf/caldwell_2012.pdf', kind: 'paper' },
@@ -1078,6 +1084,160 @@ export const GLOSSARY: Record<GlossaryId, GlossaryEntry> = {
       formula: 'SD = arcsin(R_Moon / Δ_Moon) ≈ 14.7′–16.7′',
       sources: [
         { label: 'ويكيبيديا: القطر الزاوي', url: 'https://ar.wikipedia.org/wiki/%D9%82%D8%B7%D8%B1_%D8%B2%D8%A7%D9%88%D9%8A', kind: 'wikipedia' },
+      ],
+    },
+  },
+
+  salat_fajr: {
+    id: 'salat_fajr',
+    en: {
+      title: 'Fajr — Astronomical Morning Twilight (الفجر الصادق)',
+      subtitle: 'Sun Center at Configured Depression Angle −α_Fajr Before Dawn',
+      explanation:
+        'Fajr begins when the true morning twilight (al-Fajr al-Sadiq) spreads horizontally along the eastern horizon. Astronomically, this is defined as the Sun’s geometric center reaching a depression angle of −α_Fajr below the horizon (commonly −18°, −18.5°, −19.5°, or −15° depending on regional authority) while the Sun is ascending toward sunrise. Atmospheric scattering of sunlight at high upper-atmosphere altitudes governs the onset of twilight.',
+      formula: 'h_Sun = −α_Fajr  (e.g. −18°),  dh/dt > 0',
+      sources: [
+        { label: 'Wikipedia: Twilight (Astronomical Dawn)', url: 'https://en.wikipedia.org/wiki/Twilight', kind: 'wikipedia' },
+        { label: 'Wikipedia: Salah times', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
+      ],
+    },
+    ar: {
+      title: 'الفجر — بداية الشفق الصباحي الصادق',
+      subtitle: 'وصول مركز الشمس إلى زاوية الانخفاض −α_Fajr تحت الأفق الشرقي',
+      explanation:
+        'يدخل وقت الفجر الصادق عندما يبدأ الضوء الأبيض بالانتشار عرضياً على طول الأفق الشرقي. وفلكياً يُعرّف بلحظة وصول مركز الشمس (وهي صاعدة) إلى زاوية انخفاض محددة تحت الأفق مثل −18° أو −19.5° أو −15° بحسب الهيئة المعتمدة، نتيجة تشتت ضوء الشمس في طبقات الجو العليا.',
+      formula: 'h_Sun = −α_Fajr  (مثلاً −18°),  dh/dt > 0',
+      sources: [
+        { label: 'Wikipedia: Twilight', url: 'https://en.wikipedia.org/wiki/Twilight', kind: 'wikipedia' },
+        { label: 'Wikipedia: Salah times', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
+      ],
+    },
+  },
+
+  salat_shurooq: {
+    id: 'salat_shurooq',
+    en: {
+      title: 'Shurooq — Apparent Sunrise (الشروق)',
+      subtitle: 'First Appearance of the Sun’s Upper Limb on the Horizon',
+      explanation:
+        'Shurooq marks the end of the Fajr window and the exact instant the top edge (upper limb) of the solar disk appears above the eastern horizon. With Atmospheric Effect enabled, refraction bends light by ~34′ at the horizon and the Sun’s semi-diameter is ~16′, so apparent sunrise occurs when the Sun’s geometric center is near −50′ (−0.833°), plus optional elevation horizon dip. Disabling Atmospheric Effect computes the airless upper-limb crossing (−16′).',
+      formula: 'h_geom = −SD_Sun − R_horizon − dip(H)  (≈ −50′ with atmosphere)',
+      sources: [
+        { label: 'Wikipedia: Sunrise', url: 'https://en.wikipedia.org/wiki/Sunrise', kind: 'wikipedia' },
+        { label: 'Hohenkerk & Sinclair (1985): NAO Tech Note 63', url: 'https://astro.ukho.gov.uk/data/tn/naotn63.pdf', kind: 'paper' },
+      ],
+    },
+    ar: {
+      title: 'الشروق — بزوغ الحافة العليا لقرص الشمس',
+      subtitle: 'أول ظهور للحافة العليا للشمس فوق الأفق الشرقي',
+      explanation:
+        'يمثل الشروق انتهاء وقت الفجر ولحظة ظهور الحافة العليا لقرص الشمس على الأفق الشرقي. عند تفعيل الأثر الجوي يرفع الانكسار صورة الشمس بنحو 34′ إضافةً إلى نصف قطرها (~16′)، فيقع الشروق عندما يكون مركز الشمس الهندسي عند −50′ تقريباً (مع إمكانية إضافة انخفاض الأفق للارتفاع). وعند تعطيل الأثر الجوي يُحسب العبور الهندسي للحافة العليا (−16′).',
+      formula: 'h_geom = −SD_Sun − R_horizon − dip(H)  (≈ −50′ مع الجو)',
+      sources: [
+        { label: 'Wikipedia: Sunrise', url: 'https://en.wikipedia.org/wiki/Sunrise', kind: 'wikipedia' },
+        { label: 'Hohenkerk & Sinclair (1985): NAO Tech Note 63', url: 'https://astro.ukho.gov.uk/data/tn/naotn63.pdf', kind: 'paper' },
+      ],
+    },
+  },
+
+  salat_dhuhr: {
+    id: 'salat_dhuhr',
+    en: {
+      title: 'Dhuhr — Solar Meridian Transit / Zawal (الظهر)',
+      subtitle: 'Sun’s Highest Altitude & Shortest Gnomon Shadow (s₀)',
+      explanation:
+        'Dhuhr begins right after Zawal — the instant the Sun’s center crosses the observer’s local celestial meridian (Local Hour Angle H = 0°, due South in the Northern Hemisphere or due North in the Southern Hemisphere) and reaches its maximum daily altitude h_max. At this exact moment a vertical gnomon stick casts its shortest shadow of the day, s₀ = L · tan(|φ − δ|), which serves as the baseline for Asr.',
+      formula: 'LHA_Sun = 0°  ⇒  h_max ≈ 90° − |φ − δ|,  s₀ = L · tan(|φ − δ|)',
+      sources: [
+        { label: 'Wikipedia: Culmination (Solar Transit)', url: 'https://en.wikipedia.org/wiki/Culmination', kind: 'wikipedia' },
+        { label: 'Wikipedia: Salah times', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
+      ],
+    },
+    ar: {
+      title: 'الظهر — الزوال وعبور دائرة الزوال (الظهر)',
+      subtitle: 'أعلى ارتفاع للشمس وأقصر ظل للشاخص في اليوم (s₀)',
+      explanation:
+        'يدخل وقت الظهر بعد الزوال مباشرة، أي لحظة عبور مركز الشمس لدائرة زوال الراصد المحلية (زاوية الساعة H = 0°، باتجاه الجنوب في نصف الكرة الشمالي) حيث تبلغ الشمس أعلى ارتفاع لها وتلقي أقصر ظل في اليوم s₀ = L · tan(|φ − δ|)، وهو الظل المرجعي الذي يُقاس عليه وقت العصر.',
+      formula: 'LHA_Sun = 0°  ⇒  h_max ≈ 90° − |φ − δ|,  s₀ = L · tan(|φ − δ|)',
+      sources: [
+        { label: 'Wikipedia: Culmination', url: 'https://en.wikipedia.org/wiki/Culmination', kind: 'wikipedia' },
+        { label: 'Wikipedia: Salah times', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
+      ],
+    },
+  },
+
+  salat_asr: {
+    id: 'salat_asr',
+    en: {
+      title: 'Asr — Gnomon Shadow Elongation (العصر)',
+      subtitle: 'Afternoon Shadow Equals Noon Shadow s₀ Plus k × Stick Length',
+      explanation:
+        'Asr enters in the afternoon when the shadow cast on level ground by a vertical stick (gnomon) of height L reaches its solar-noon length s₀ plus k times the stick’s height (k = 1 for Standard/Majority schools: Shafiʿi, Maliki, Hanbali; k = 2 for the Hanafi school). Zij solves this against the Sun’s apparent altitude h_app (with atmospheric refraction when enabled, or geometric altitude when disabled).',
+      formula: 'Shadow = s₀ + k·L  ⇔  cot(h_Asr) = k + tan(|φ − δ_noon|),  k ∈ {1, 2}',
+      sources: [
+        { label: 'Wikipedia: Salah times (Asr)', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
+      ],
+    },
+    ar: {
+      title: 'العصر — زيادة ظل كل شيء مثله أو مثليه بعد الزوال',
+      subtitle: 'طول الظل = ظل الزوال (s₀) + مثل أو مثلي طول الشاخص (k·L)',
+      explanation:
+        'يدخل وقت العصر بعد الظهر عندما يصير ظل الشاخص العمودي (بطول L) مساوياً لطول ظله عند الزوال s₀ مضافاً إليه مثل طوله (k = 1 عند الجمهور: الشافعية والمالكية والحنابلة) أو مثليه (k = 2 عند الحنفية). ويحسب زيج اللحظة الدقيقة التي يبلغ فيها الارتفاع الظاهري للشمس القيمة المقابلة لهذا الظل (مع الانكسار الجوي أو دونه).',
+      formula: 'الظل = s₀ + k·L  ⇔  cot(h_Asr) = k + tan(|φ − δ_noon|),  k ∈ {1, 2}',
+      sources: [
+        { label: 'Wikipedia: Salah times', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
+      ],
+    },
+  },
+
+  salat_maghrib: {
+    id: 'salat_maghrib',
+    en: {
+      title: 'Maghrib — Apparent Sunset (المغرب)',
+      subtitle: 'Complete Disappearance of the Sun’s Upper Limb Below the Horizon',
+      explanation:
+        'Maghrib begins the moment the Sun’s upper limb completely disappears below the western horizon (or at −4.5° depression under the Tehran convention). With Atmospheric Effect enabled, atmospheric bending (~34′) keeps the upper limb (~16′) visible until the Sun’s geometric center sinks to approximately −50′ (−0.833°). Disabling Atmospheric Effect computes the airless geometric setting (−16′).',
+      formula: 'h_geom = −SD_Sun − R_horizon − dip(H)  (≈ −50′ with atmosphere),  dh/dt < 0',
+      sources: [
+        { label: 'Wikipedia: Sunset', url: 'https://en.wikipedia.org/wiki/Sunset', kind: 'wikipedia' },
+        { label: 'Hohenkerk & Sinclair (1985): NAO Tech Note 63', url: 'https://astro.ukho.gov.uk/data/tn/naotn63.pdf', kind: 'paper' },
+      ],
+    },
+    ar: {
+      title: 'المغرب — غروب الحافة العليا لقرص الشمس',
+      subtitle: 'الاختفاء الكامل لقرص الشمس تحت الأفق الغربي',
+      explanation:
+        'يدخل وقت المغرب لحظة غياب الحافة العليا لقرص الشمس تماماً تحت الأفق الغربي (أو عند انخفاض −4.5° في طريقة طهران). عند تفعيل الأثر الجوي يؤخر الانكسار (~34′) ونصف القطر (~16′) غروب الحافة العليا حتى يبلغ مركز الشمس −50′ تقريباً. وعند تعطيل الأثر الجوي يُحسب الغروب الهندسي الخالي من الجو (−16′).',
+      formula: 'h_geom = −SD_Sun − R_horizon − dip(H)  (≈ −50′ مع الجو),  dh/dt < 0',
+      sources: [
+        { label: 'Wikipedia: Sunset', url: 'https://en.wikipedia.org/wiki/Sunset', kind: 'wikipedia' },
+        { label: 'Hohenkerk & Sinclair (1985): NAO Tech Note 63', url: 'https://astro.ukho.gov.uk/data/tn/naotn63.pdf', kind: 'paper' },
+      ],
+    },
+  },
+
+  salat_isha: {
+    id: 'salat_isha',
+    en: {
+      title: 'Isha — Evening Twilight End (العشاء)',
+      subtitle: 'Disappearance of Red/White Twilight Glow (−α_Isha or Fixed Offset)',
+      explanation:
+        'Isha begins when the evening twilight disappears from the western sky and true night darkness settles. Astronomically, most conventions define this as the descending Sun’s geometric center reaching depression angle −α_Isha (such as −18°, −17.5°, −17°, −15°, or −14°), whereas Umm al-Qura defines it as +90 minutes after Maghrib (+120 minutes in Ramadan).',
+      formula: 'h_Sun = −α_Isha  (dh/dt < 0)  or  t_Maghrib + 90m / 120m',
+      sources: [
+        { label: 'Wikipedia: Twilight (Astronomical Dusk)', url: 'https://en.wikipedia.org/wiki/Twilight', kind: 'wikipedia' },
+        { label: 'Wikipedia: Salah times', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
+      ],
+    },
+    ar: {
+      title: 'العشاء — غياب الشفق المسائي (الأحمر والأبيض)',
+      subtitle: 'وصول مركز الشمس الهابطة إلى زاوية −α_Isha أو المدة المحددة',
+      explanation:
+        'يدخل وقت العشاء عند غياب الشفق من الأفق الغربي وحلول الظلام الليلي التام. وتحدده أغلب المدارس الفلكية بوصول مركز الشمس الهابطة إلى زاوية انخفاض تحت الأفق مثل −18° أو −17.5° أو −17° أو −15°، بينما يعتمده تقويم أم القرى بمدة ثابتة قدرها +90 دقيقة بعد المغرب (+120 دقيقة في رمضان).',
+      formula: 'h_Sun = −α_Isha  (dh/dt < 0)  أو  t_Maghrib + 90/120 دقيقة',
+      sources: [
+        { label: 'Wikipedia: Twilight', url: 'https://en.wikipedia.org/wiki/Twilight', kind: 'wikipedia' },
+        { label: 'Wikipedia: Salah times', url: 'https://en.wikipedia.org/wiki/Salah_times', kind: 'wikipedia' },
       ],
     },
   },

@@ -12,6 +12,7 @@ import type {
   ObserverConfig,
   SolarEclipseResponse,
   TelescopePointing,
+  TelescopePreferences,
 } from '../types/zij';
 import { Num } from '../components/Num';
 import { ExplainTerm } from '../components/ExplainTerm';
@@ -20,6 +21,8 @@ import { TraceDrawer } from '../components/TraceDrawer';
 interface EclipseTelescopeViewProps {
   locale: Locale;
   observer: ObserverConfig;
+  telescopePrefs: TelescopePreferences;
+  onChangeTelescopePrefs: (patch: Partial<TelescopePreferences>) => void;
 }
 
 function localTodayIso(): string {
@@ -33,19 +36,20 @@ function parseStrictIsoDate(iso: string): [number, number, number] | null {
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
-export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewProps) {
+export function EclipseTelescopeView({
+  locale,
+  observer,
+  telescopePrefs,
+  onChangeTelescopePrefs,
+}: EclipseTelescopeViewProps) {
   const isEn = locale === 'en';
   // Telescope state
   const [teleDate, setTeleDate] = useState(localTodayIso);
   const [teleHourUtc, setTeleHourUtc] = useState(16.0);
-  const [flipH, setFlipH] = useState(false);
-  const [flipV, setFlipV] = useState(false);
-  const [epoch, setEpoch] = useState<'JNow' | 'J2000'>('JNow');
-  const [refraction, setRefraction] = useState<'Refracted' | 'Airless'>('Refracted');
+  const { flipH, flipV, epoch, refraction, eclipseKind } = telescopePrefs;
   const [teleRes, setTeleRes] = useState<ExplainableResult<TelescopePointing> | null>(null);
 
   // Eclipse state (defaults to Aug 2, 2027 Great Egypt/Luxor Total Solar Eclipse)
-  const [eclipseKind, setEclipseKind] = useState<'solar' | 'lunar'>('solar');
   const [eclDate, setEclDate] = useState('2027-08-02');
   const [eclHourUtc, setEclHourUtc] = useState(10.0);
   const [solarRes, setSolarRes] = useState<ExplainableResult<SolarEclipseResponse> | null>(null);
@@ -157,7 +161,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
             <div className="flex items-center gap-2 text-xs">
               <select
                 value={epoch}
-                onChange={(e) => setEpoch(e.target.value as 'JNow' | 'J2000')}
+                onChange={(e) => onChangeTelescopePrefs({ epoch: e.target.value as 'JNow' | 'J2000' })}
                 className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200"
               >
                 <option value="JNow">{isEn ? 'JNow (Date)' : 'تاريخ اللحظة (JNow)'}</option>
@@ -165,7 +169,9 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
               </select>
               <select
                 value={refraction}
-                onChange={(e) => setRefraction(e.target.value as 'Refracted' | 'Airless')}
+                onChange={(e) =>
+                  onChangeTelescopePrefs({ refraction: e.target.value as 'Refracted' | 'Airless' })
+                }
                 className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 text-slate-200"
               >
                 <option value="Refracted">{isEn ? 'Refracted' : 'مع الانكسار'}</option>
@@ -231,7 +237,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
               <input
                 type="checkbox"
                 checked={flipH}
-                onChange={(e) => setFlipH(e.target.checked)}
+                onChange={(e) => onChangeTelescopePrefs({ flipH: e.target.checked })}
                 className="accent-amber-400"
               />
               {isEn ? 'Horizontal Flip' : 'قلب أفقي'}
@@ -240,7 +246,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
               <input
                 type="checkbox"
                 checked={flipV}
-                onChange={(e) => setFlipV(e.target.checked)}
+                onChange={(e) => onChangeTelescopePrefs({ flipV: e.target.checked })}
                 className="accent-amber-400"
               />
               {isEn ? 'Vertical Flip' : 'قلب رأسي'}
@@ -266,7 +272,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <select
               value={eclipseKind}
-              onChange={(e) => setEclipseKind(e.target.value as 'solar' | 'lunar')}
+              onChange={(e) => onChangeTelescopePrefs({ eclipseKind: e.target.value as 'solar' | 'lunar' })}
               className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-slate-200"
             >
               <option value="solar">{isEn ? 'Solar Eclipse (Local)' : 'كسوف الشمس (محلي)'}</option>
@@ -289,7 +295,7 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
             />
             <button
               onClick={() => {
-                setEclipseKind('solar');
+                onChangeTelescopePrefs({ eclipseKind: 'solar' });
                 setEclDate('2027-08-02');
                 setEclHourUtc(10.0);
               }}
@@ -318,15 +324,56 @@ export function EclipseTelescopeView({ locale, observer }: EclipseTelescopeViewP
                 </Num>
               </div>
               <div className="grid grid-cols-2 gap-2.5 text-xs font-mono">
-                {[
-                  [isEn ? 'C1 Partial Begin' : 'C1 بداية الجزئي', solarRes.value.c1Utc],
-                  [isEn ? 'C2 Central Begin' : 'C2 بداية الكلي', solarRes.value.c2Utc],
-                  [isEn ? 'Maximum Eclipse' : 'ذروة الكسوف', solarRes.value.maxUtc],
-                  [isEn ? 'C3 Central End' : 'C3 نهاية الكلي', solarRes.value.c3Utc],
-                  [isEn ? 'C4 Partial End' : 'C4 نهاية الجزئي', solarRes.value.c4Utc],
-                ].map(([lbl, val]) => (
+                {(
+                  [
+                    [
+                      isEn ? 'C1 Partial Begin' : 'C1 بداية الجزئي',
+                      solarRes.value.c1Utc,
+                      solarRes.value.raw.c1_partial_begin,
+                    ],
+                    [
+                      isEn ? 'C2 Central Begin' : 'C2 بداية الكلي',
+                      solarRes.value.c2Utc,
+                      solarRes.value.raw.c2_central_begin,
+                    ],
+                    [
+                      isEn ? 'Maximum Eclipse' : 'ذروة الكسوف',
+                      solarRes.value.maxUtc,
+                      solarRes.value.raw.maximum,
+                    ],
+                    [
+                      isEn ? 'C3 Central End' : 'C3 نهاية الكلي',
+                      solarRes.value.c3Utc,
+                      solarRes.value.raw.c3_central_end,
+                    ],
+                    [
+                      isEn ? 'C4 Partial End' : 'C4 نهاية الجزئي',
+                      solarRes.value.c4Utc,
+                      solarRes.value.raw.c4_partial_end,
+                    ],
+                  ] as const
+                ).map(([lbl, val, contact]) => (
                   <div key={String(lbl)} className="p-2.5 rounded-xl bg-slate-950/60 border border-slate-800/70">
-                    <div className="text-slate-500">{lbl}</div>
+                    <div className="flex items-center justify-between gap-2 text-slate-500">
+                      <span>{lbl}</span>
+                      {contact && (
+                        <span
+                          className={`text-[10px] px-1.5 py-0.5 rounded ${
+                            contact.is_above_horizon
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : 'bg-slate-800 text-slate-400'
+                          }`}
+                        >
+                          {contact.sun_altitude_deg >= 0 ? '+' : ''}
+                          {contact.sun_altitude_deg.toFixed(1)}°{' '}
+                          {contact.is_above_horizon
+                            ? ''
+                            : isEn
+                              ? '(Below)'
+                              : '(تحت الأفق)'}
+                        </span>
+                      )}
+                    </div>
                     <div className="mt-1 text-slate-200">
                       <Num>{val ?? '----'}</Num>
                     </div>

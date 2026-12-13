@@ -183,51 +183,162 @@ pub fn compute_prayer_times(
     if config.high_latitude != HighLatitudeMethod::None {
         match config.high_latitude {
             HighLatitudeMethod::NearestLatitudeMwl2009 { reference_lat_deg } => {
-                if fajr_status.occurred().is_none() || isha_status.occurred().is_none() {
+                let obs_abs_lat = observer.latitude.0.abs();
+                let ref_abs_lat = reference_lat_deg.abs();
+
+                // Compute reference night & twilight ratios at ±reference_lat_deg (48° MWL 2009),
+                // falling back to Angle-Based proportions if 48° itself enters persistent twilight
+                // (e.g. Egyptian 19.5° near June solstice).
+                let need_check = fajr_status.occurred().is_none()
+                    || (isha_status.occurred().is_none() && isha_fixed_min.is_none())
+                    || obs_abs_lat > ref_abs_lat;
+
+                if need_check {
                     let sign = if observer.latitude.0 >= 0.0 { 1.0 } else { -1.0 };
                     let mut ref_m = morning_obs.clone();
-                    ref_m.latitude = Degrees(sign * reference_lat_deg.abs());
+                    ref_m.latitude = Degrees(sign * ref_abs_lat);
                     let mut ref_e = evening_obs.clone();
-                    ref_e.latitude = Degrees(sign * reference_lat_deg.abs());
+                    ref_e.latitude = Degrees(sign * ref_abs_lat);
 
-                    if fajr_status.occurred().is_none() {
-                        let rf = compute_rise_transit_set(
-                            date,
-                            BodyKind::Sun,
-                            &ref_m,
-                            ephemeris,
-                            delta_t,
-                            refraction,
-                            RiseTransitSetOptions {
-                                target_altitude: Some(Degrees(-fajr_angle).to_radians()),
-                                apply_elevation_dip: config.elevation_affects_twilight,
-                                legacy_dip_formula: config.legacy_dip_formula,
-                            },
-                        )?;
-                        if rf.rise_local_hours.occurred().is_some() {
-                            fajr_status = rf.rise_local_hours;
-                            hl_applied = true;
+                    let ref_sun_m = compute_rise_transit_set(
+                        date,
+                        BodyKind::Sun,
+                        &ref_m,
+                        ephemeris,
+                        delta_t,
+                        refraction,
+                        RiseTransitSetOptions {
+                            target_altitude: None,
+                            apply_elevation_dip: false,
+                            legacy_dip_formula: config.legacy_dip_formula,
+                        },
+                    )?;
+                    let ref_sun_e = compute_rise_transit_set(
+                        date,
+                        BodyKind::Sun,
+                        &ref_e,
+                        ephemeris,
+                        delta_t,
+                        refraction,
+                        RiseTransitSetOptions {
+                            target_altitude: None,
+                            apply_elevation_dip: false,
+                            legacy_dip_formula: config.legacy_dip_formula,
+                        },
+                    )?;
+
+                    let night_48 = match (
+                        ref_sun_m.rise_local_hours.occurred(),
+                        ref_sun_e.set_local_hours.occurred(),
+                    ) {
+                        (Some(s48), Some(m48)) => Some(((s48, m48), (s48 + 24.0 - m48).rem_euclid(24.0))),
+                        _ => None,
+                    };
+
+                    let rf = compute_rise_transit_set(
+                        date,
+                        BodyKind::Sun,
+                        &ref_m,
+                        ephemeris,
+                        delta_t,
+                        refraction,
+                        RiseTransitSetOptions {
+                            target_altitude: Some(Degrees(-fajr_angle).to_radians()),
+                            apply_elevation_dip: config.elevation_affects_twilight,
+                            legacy_dip_formula: config.legacy_dip_formula,
+                        },
+                    )?;
+                    let ri = compute_rise_transit_set_window(
+                        date,
+                        BodyKind::Sun,
+                        &ref_e,
+                        ephemeris,
+                        delta_t,
+                        refraction,
+                        RiseTransitSetOptions {
+                            target_altitude: Some(Degrees(-isha_angle).to_radians()),
+                            apply_elevation_dip: config.elevation_affects_twilight,
+                            legacy_dip_formula: config.legacy_dip_formula,
+                        },
+                        12.0,
+                        36.0,
+                    )?;
+
+                    let r_fajr = match (night_48, rf.rise_local_hours.occurred()) {
+                        (Some(((s48, _), n48)), Some(f48)) if n48 > 0.1 => {
+                            ((s48 + 24.0 - f48).rem_euclid(24.0) / n48).clamp(0.05, 0.48)
                         }
-                    }
-                    if isha_status.occurred().is_none() && isha_fixed_min.is_none() {
-                        let ri = compute_rise_transit_set_window(
-                            date,
-                            BodyKind::Sun,
-                            &ref_e,
-                            ephemeris,
-                            delta_t,
-                            refraction,
-                            RiseTransitSetOptions {
-                                target_altitude: Some(Degrees(-isha_angle).to_radians()),
-                                apply_elevation_dip: config.elevation_affects_twilight,
-                                legacy_dip_formula: config.legacy_dip_formula,
-                            },
-                            12.0,
-                            36.0,
-                        )?;
-                        if ri.set_local_hours.occurred().is_some() {
-                            isha_status = ri.set_local_hours;
-                            hl_applied = true;
+                        _ => (fajr_angle / 60.0).clamp(0.05, 0.48),
+                    };
+                    let r_isha = match (night_48, ri.set_local_hours.occurred()) {
+                        (Some(((_, m48), n48)), Some(i48)) if n48 > 0.1 => {
+                            ((i48 + 24.0 - m48).rem_euclid(24.0) / n48).clamp(0.05, 0.48)
+                        }
+                        _ => (isha_angle / 60.0).clamp(0.05, 0.48),
+                    };
+
+                    match (
+                        sun_morning.rise_local_hours.occurred(),
+                        sun_evening.set_local_hours.occurred(),
+                    ) {
+                        (Some(sh), Some(mg)) => {
+                            let local_night = (sh + 24.0 - mg).rem_euclid(24.0);
+                            if local_night > 0.0 && local_night < 24.0 {
+                                let cand_fajr = (sh - local_night * r_fajr).rem_euclid(24.0);
+                                let cap_before = local_night * r_fajr;
+                                match fajr_status.occurred() {
+                                    None => {
+                                        fajr_status = EventStatus::Occurred(cand_fajr);
+                                        hl_applied = true;
+                                    }
+                                    Some(f_h) if obs_abs_lat > ref_abs_lat && local_night < 12.0 => {
+                                        let before_sh = (sh + 24.0 - f_h).rem_euclid(24.0);
+                                        if before_sh < local_night && before_sh > cap_before + 1e-6 {
+                                            fajr_status = EventStatus::Occurred(cand_fajr);
+                                            hl_applied = true;
+                                        }
+                                    }
+                                    _ => {}
+                                }
+
+                                if isha_fixed_min.is_none() {
+                                    let cand_isha = (mg + local_night * r_isha).rem_euclid(24.0);
+                                    let cap_after = local_night * r_isha;
+                                    match isha_status.occurred() {
+                                        None => {
+                                            isha_status = EventStatus::Occurred(cand_isha);
+                                            hl_applied = true;
+                                        }
+                                        Some(i_h) if obs_abs_lat > ref_abs_lat && local_night < 12.0 => {
+                                            let after_mg = (i_h + 24.0 - mg).rem_euclid(24.0);
+                                            if after_mg < local_night && after_mg > cap_after + 1e-6 {
+                                                isha_status = EventStatus::Occurred(cand_isha);
+                                                hl_applied = true;
+                                            }
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                        }
+                        _ => {
+                            // Extreme polar day/night where even Sunrise/Sunset does not occur:
+                            // anchor a virtual night of 48° duration around local solar midnight.
+                            let dhuhr_anchor = sun_evening.transit_local_hours.occurred().unwrap_or(12.0);
+                            let solar_midnight = (dhuhr_anchor + 12.0).rem_euclid(24.0);
+                            let virtual_night = night_48.map(|(_, n)| n).unwrap_or(8.0).clamp(2.0, 12.0);
+                            if fajr_status.occurred().is_none() {
+                                let cand_fajr =
+                                    (solar_midnight + virtual_night * (0.5 - r_fajr)).rem_euclid(24.0);
+                                fajr_status = EventStatus::Occurred(cand_fajr);
+                                hl_applied = true;
+                            }
+                            if isha_status.occurred().is_none() && isha_fixed_min.is_none() {
+                                let cand_isha =
+                                    (solar_midnight - virtual_night * (0.5 - r_isha)).rem_euclid(24.0);
+                                isha_status = EventStatus::Occurred(cand_isha);
+                                hl_applied = true;
+                            }
                         }
                     }
                 }
@@ -374,7 +485,11 @@ fn compute_asr(
         Ok((app_alt - target, target.to_degrees()))
     };
 
-    let t_end = maghrib_h.unwrap_or((t_noon + 11.5).min(23.9));
+    let t_end = match maghrib_h {
+        Some(m) if m < t_noon => m + 24.0,
+        Some(m) => m,
+        None => t_noon + 12.0,
+    };
     let (v_start, target_deg) = eval_asr_diff(t_noon)?;
     let (v_end, _) = eval_asr_diff(t_end)?;
     if v_start >= 0.0 && v_end <= 0.0 {
@@ -398,7 +513,7 @@ fn compute_asr(
             return Err(e);
         }
         if let Some(root) = root {
-            return Ok((EventStatus::Occurred(root), target_deg));
+            return Ok((EventStatus::Occurred(root.rem_euclid(24.0)), target_deg));
         }
     }
     Ok((EventStatus::None, target_deg))

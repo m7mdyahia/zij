@@ -30,6 +30,7 @@ pub struct LocalContact {
     pub jd_ut: JulianDay,
     pub sun_altitude_deg: f64,
     pub sun_azimuth_deg: f64,
+    pub is_above_horizon: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -132,10 +133,12 @@ pub fn compute_local_solar_eclipse(
         let sun_topo = geocentric_to_topocentric_equatorial(sun_geo, gast, observer);
         let hz = equatorial_to_horizontal(sun_topo, gast, observer);
         let app_alt = refraction.geometric_to_apparent(hz.altitude, observer);
+        let alt_deg = app_alt.to_degrees().0;
         Ok(LocalContact {
             jd_ut: JulianDay(jd_ut),
-            sun_altitude_deg: app_alt.to_degrees().0,
+            sun_altitude_deg: alt_deg,
             sun_azimuth_deg: hz.azimuth.to_degrees().0,
+            is_above_horizon: alt_deg >= 0.0,
         })
     };
 
@@ -146,7 +149,8 @@ pub fn compute_local_solar_eclipse(
         refraction: refraction.name().to_string(),
     };
 
-    if d_min >= l1_max || zeta_max < -0.05 {
+    // Quick geometric rejection: outside penumbra or deep on night hemisphere
+    if d_min >= l1_max || zeta_max < -0.35 {
         return Ok(ExplainableResult::new(
             LocalSolarEclipse {
                 eclipse_type: SolarEclipseType::None,
@@ -247,13 +251,43 @@ pub fn compute_local_solar_eclipse(
         _ => 0.0,
     };
 
+    let c1_contact = c1_t.map(make_contact).transpose()?;
+    let c2_contact = c2_t.map(make_contact).transpose()?;
+    let max_contact = make_contact(t_max)?;
+    let c3_contact = c3_t.map(make_contact).transpose()?;
+    let c4_contact = c4_t.map(make_contact).transpose()?;
+
+    // Keep sunrise/sunset eclipses whenever any partial/max contact has solar upper limb
+    // visible near or above the horizon (alt >= -0.833 deg).
+    let any_visible_contact = [c1_contact.as_ref(), Some(&max_contact), c4_contact.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|c| c.sun_altitude_deg >= -0.833);
+
+    if !any_visible_contact {
+        return Ok(ExplainableResult::new(
+            LocalSolarEclipse {
+                eclipse_type: SolarEclipseType::None,
+                c1_partial_begin: None,
+                c2_central_begin: None,
+                maximum: None,
+                c3_central_end: None,
+                c4_partial_end: None,
+                magnitude: 0.0,
+                obscuration: 0.0,
+                central_duration_sec: 0.0,
+            },
+            prov,
+        ));
+    }
+
     let res = LocalSolarEclipse {
         eclipse_type,
-        c1_partial_begin: c1_t.map(make_contact).transpose()?,
-        c2_central_begin: c2_t.map(make_contact).transpose()?,
-        maximum: Some(make_contact(t_max)?),
-        c3_central_end: c3_t.map(make_contact).transpose()?,
-        c4_partial_end: c4_t.map(make_contact).transpose()?,
+        c1_partial_begin: c1_contact,
+        c2_central_begin: c2_contact,
+        maximum: Some(max_contact),
+        c3_central_end: c3_contact,
+        c4_partial_end: c4_contact,
         magnitude,
         obscuration,
         central_duration_sec,

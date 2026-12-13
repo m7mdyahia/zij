@@ -51,10 +51,10 @@ $$q = \frac{\text{ARCV} - (11.8371 - 6.3226\,W + 0.7319\,W^2 - 0.1018\,W^3)}{10}
 - $-0.160 \ge q > -0.232$: **Blue** — *Need Optical Aid*
 - $q \le -0.232$: **No Color** — *Not Possible*
 
-### 2.4 SAAO Criterion (Caldwell & Laney)
-Evaluated using `ARCV` vs. `DAZ` quadratic threshold curves (Caldwell & Laney / SAAO, quadratic coefficients `0.0157`, `0.0145`):
-- **Green:** *Crescent Visibility is Possible (Naked Eye)*
-- **Blue:** *Crescent Visibility is Improbable (Optical Aid May Be Possible)*
+### 2.4 SAAO Criterion (Caldwell & Laney 2001)
+Evaluated at **Sunset (or Sunrise)** using the apparent refracted lower-limb Moon altitude $\text{DALT} = h_{\text{Moon, app}}(\text{sunset}) - \text{SD}$ vs. relative azimuth $\text{DAZ} = |A_{\text{Moon}} - A_\odot|$ (Caldwell & Laney 2001, *First Visibility of the Lunar Crescent*, Table 1, $\text{DAZ} \in [0^\circ, 21^\circ]$):
+- $\text{DALT} \ge \text{DALT}_{\text{naked}}(\text{DAZ})$ (`8.19°` at `DAZ=0°` down to `4.33°` at `DAZ=21°`): **Green** — *Crescent Visibility is Possible (Naked Eye)*
+- $\text{DALT}_{\text{naked}}(\text{DAZ}) - 1.90^\circ \le \text{DALT} < \text{DALT}_{\text{naked}}(\text{DAZ})$: **Blue** — *Crescent Visibility is Improbable (Optical Aid May Be Possible)*
 
 ---
 

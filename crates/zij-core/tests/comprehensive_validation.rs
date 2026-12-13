@@ -1,10 +1,12 @@
 use std::f64::consts::PI;
 
+use zij_core::eclipse::{compute_local_solar_eclipse, SolarEclipseType};
 use zij_core::ephemeris::spk::SpkEphemeris;
 use zij_core::ephemeris::AnalyticEphemeris;
 use zij_core::frames::{
     j2000_to_true_of_date_iau2006, true_of_date_to_j2000_iau2006, EquatorialCoords,
 };
+use zij_core::hilal::criteria::{evaluate_saao, saao_dalt_thresholds, VisibilityCategory};
 use zij_core::hilal::{compute_crescent_visibility, CrescentKind};
 use zij_core::refraction::HohenkerkSinclairRefraction;
 use zij_core::salat::high_lat::HighLatitudeMethod;
@@ -309,4 +311,136 @@ fn invalid_dates_and_malformed_spk_bytes_return_clean_errors() {
     let mut bogus_header = vec![0u8; 2048];
     bogus_header[0..8].copy_from_slice(b"DAF/SPK ");
     assert!(SpkEphemeris::from_bytes("bogus", bogus_header).is_err());
+}
+
+#[test]
+fn saao_caldwell_laney_2001_table1_thresholds_and_evaluation() {
+    let cases = [
+        (0.0, 8.19, 6.29),
+        (5.0, 7.77, 5.87),
+        (10.0, 6.84, 4.94),
+        (15.0, 5.67, 3.77),
+        (20.0, 4.53, 2.63),
+        (21.0, 4.33, 2.43),
+    ];
+    for (daz, exp_naked, exp_opt) in cases {
+        let (naked, opt) = saao_dalt_thresholds(daz);
+        assert!((naked - exp_naked).abs() < 1e-6, "DAZ {daz}: naked {naked} != {exp_naked}");
+        assert!((opt - exp_opt).abs() < 1e-6, "DAZ {daz}: opt {opt} != {exp_opt}");
+    }
+
+    assert_eq!(evaluate_saao(6.90, 10.0).category, VisibilityCategory::EasilyNakedEye);
+    assert_eq!(evaluate_saao(5.50, 10.0).category, VisibilityCategory::OpticalAidOnly);
+    assert_eq!(evaluate_saao(4.50, 10.0).category, VisibilityCategory::NotVisible);
+}
+
+#[test]
+fn high_latitude_nearest_48_reykjavik_oulu_berlin_egyptian_valid_order() {
+    let eph = AnalyticEphemeris;
+    let dt = IersBulletinADeltaT::builtin();
+    let refr = HohenkerkSinclairRefraction;
+    let solstice = CalendarDate::new(2026, 6, 21, 0.0).unwrap();
+
+    let sites = [
+        ("Reykjavik", 64.1466, -21.9426, 0.0, SalatConvention::Isna),
+        ("Oulu", 65.0121, 25.4651, 3.0, SalatConvention::Mwl),
+        ("Berlin-Egyptian", 52.5200, 13.4050, 2.0, SalatConvention::Egyptian),
+        ("London-Egyptian", 51.5074, -0.1278, 1.0, SalatConvention::Egyptian),
+    ];
+
+    for (name, lat, lon, tz, conv) in sites {
+        let obs = ObserverLocation::new(lat, lon, 10.0, tz).unwrap();
+        let res = compute_prayer_times(
+            solstice,
+            &obs,
+            SalatConfig {
+                convention: conv,
+                high_latitude: HighLatitudeMethod::NearestLatitudeMwl2009 {
+                    reference_lat_deg: 48.0,
+                },
+                ..Default::default()
+            },
+            &eph,
+            &dt,
+            &refr,
+        )
+        .unwrap();
+
+        let p = res.value;
+        let fajr = p.fajr.occurred().unwrap_or_else(|| panic!("{name}: missing Fajr"));
+        let shurooq = p.shurooq.occurred().unwrap_or_else(|| panic!("{name}: missing Shurooq"));
+        let dhuhr = p.dhuhr.occurred().unwrap_or_else(|| panic!("{name}: missing Dhuhr"));
+        let asr = p.asr.occurred().unwrap_or_else(|| panic!("{name}: missing Asr"));
+        let maghrib = p.maghrib.occurred().unwrap_or_else(|| panic!("{name}: missing Maghrib"));
+        let isha = p.isha.occurred().unwrap_or_else(|| panic!("{name}: missing Isha"));
+
+        assert!(
+            fajr < shurooq && shurooq < dhuhr && dhuhr < asr,
+            "{name}: non-monotonic daytime Fajr={fajr:.2}, Shurooq={shurooq:.2}, Dhuhr={dhuhr:.2}, Asr={asr:.2}"
+        );
+
+        let local_night = (shurooq + 24.0 - maghrib).rem_euclid(24.0);
+        let maghrib_to_isha = (isha + 24.0 - maghrib).rem_euclid(24.0);
+        let isha_to_fajr = (fajr + 24.0 - isha).rem_euclid(24.0);
+        let fajr_to_shurooq = (shurooq + 24.0 - fajr).rem_euclid(24.0);
+        assert!(
+            maghrib_to_isha > 0.0
+                && isha_to_fajr >= 0.0
+                && fajr_to_shurooq > 0.0
+                && maghrib_to_isha + isha_to_fajr + fajr_to_shurooq < local_night + 1e-4,
+            "{name}: Isha/Fajr outside local night! M={maghrib:.2}, I={isha:.2}, F={fajr:.2}, S={shurooq:.2}"
+        );
+    }
+}
+
+#[test]
+fn high_latitude_polar_crescent_returns_unknown_cleanly() {
+    let tromso = ObserverLocation::new(69.6492, 18.9553, 10.0, 2.0).unwrap();
+    let date = CalendarDate::new(2026, 6, 21, 0.0).unwrap();
+    let res = compute_crescent_visibility(
+        date,
+        CrescentKind::WaxingNewEvening,
+        &tromso,
+        &AnalyticEphemeris,
+        &IersBulletinADeltaT::builtin(),
+        &HohenkerkSinclairRefraction,
+    )
+    .unwrap()
+    .value;
+
+    assert!(res.lag_minutes.is_none());
+    assert_eq!(res.odeh.category, VisibilityCategory::Unknown);
+    assert!(res.odeh.metric.is_nan());
+    assert_eq!(res.saao.category, VisibilityCategory::Unknown);
+}
+
+#[test]
+fn near_horizon_solar_eclipse_retains_visible_contact() {
+    // Aug 2, 2027 Total Solar Eclipse near 10:07 UTC over North Africa/Arabia.
+    // Sweep eastern sunset longitudes until we find an observer whose maximum eclipse
+    // occurs just below the horizon while C1 remains above the horizon.
+    let approx = CalendarDate::new(2027, 8, 2, 10.0).unwrap().to_jd();
+    let eph = AnalyticEphemeris;
+    let dt = IersBulletinADeltaT::builtin();
+    let refr = HohenkerkSinclairRefraction;
+
+    let mut found_horizon_case = false;
+    for lon_step in 65..=120 {
+        let obs = ObserverLocation::new(5.0, lon_step as f64, 0.0, 0.0).unwrap();
+        let res = compute_local_solar_eclipse(approx, &obs, &eph, &dt, &refr)
+            .unwrap()
+            .value;
+        if res.eclipse_type == SolarEclipseType::Partial {
+            if let (Some(c1), Some(max)) = (res.c1_partial_begin, res.maximum) {
+                if c1.is_above_horizon && !max.is_above_horizon {
+                    found_horizon_case = true;
+                    break;
+                }
+            }
+        }
+    }
+    assert!(
+        found_horizon_case,
+        "expected a sunset-terminator partial eclipse where C1 is above horizon while Max is below"
+    );
 }

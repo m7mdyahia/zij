@@ -90,14 +90,44 @@ pub fn evaluate_yallop(geocentric_arcv_deg: f64, topocentric_width_arcmin: f64) 
     }
 }
 
-/// Evaluates the **SAAO (Caldwell & Laney)** criterion given `arcv_deg` and `daz_deg`.
-pub fn evaluate_saao(arcv_deg: f64, daz_deg: f64) -> CriterionVerdict {
+/// Caldwell & Laney (2001, SAAO) Table 1 naked-eye lower-limb apparent Moon altitude
+/// threshold `DALT` (degrees) at sunset/sunrise for `DAZ = 0.0°..=21.0°` in `0.5°` steps.
+///
+/// Source: Caldwell & Laney (2001), *First Visibility of the Lunar Crescent*,
+/// pages 3 and 7–8 (Table 1). Optical-aid threshold is `DALT_naked - 1.90°`.
+#[rustfmt::skip]
+pub const SAAO_NAKED_DALT_TABLE: [f64; 43] = [
+    8.19, 8.18, 8.16, 8.14, 8.10, 8.06, 8.02, 7.96, 7.91, 7.84, 7.77, // 0.0 .. 5.0
+    7.70, 7.62, 7.53, 7.44, 7.35, 7.26, 7.16, 7.05, 6.95, 6.84,       // 5.5 .. 10.0
+    6.73, 6.61, 6.50, 6.38, 6.26, 6.15, 6.03, 5.91, 5.79, 5.67,       // 10.5 .. 15.0
+    5.55, 5.43, 5.31, 5.19, 5.08, 4.96, 4.85, 4.74, 4.64, 4.53,       // 15.5 .. 20.0
+    4.43, 4.33,                                                       // 20.5 .. 21.0
+];
+
+/// Returns `(naked_dalt_deg, optical_dalt_deg)` thresholds for the **SAAO (Caldwell & Laney 2001)**
+/// criterion given relative azimuth `|Az_moon - Az_sun|` at sunset/sunrise (`daz_deg`).
+pub fn saao_dalt_thresholds(daz_deg: f64) -> (f64, f64) {
     let daz = daz_deg.abs();
-    let naked_thresh = 10.3 - 0.0157 * daz * daz;
-    let optical_thresh = 5.11 - 0.0145 * daz * daz;
-    let category = if arcv_deg >= naked_thresh {
+    let naked = if daz <= 21.0 {
+        let scaled = daz * 2.0; // 0.5° increments
+        let idx = (scaled.floor() as usize).min(SAAO_NAKED_DALT_TABLE.len() - 2);
+        let frac = scaled - (idx as f64);
+        SAAO_NAKED_DALT_TABLE[idx] * (1.0 - frac) + SAAO_NAKED_DALT_TABLE[idx + 1] * frac
+    } else {
+        // Gentle tail continuation beyond Table 1's 21° bound (~-0.20° per degree of DAZ)
+        (4.33 - 0.20 * (daz - 21.0)).max(2.0)
+    };
+    let optical = naked - 1.90;
+    (naked, optical)
+}
+
+/// Evaluates the **SAAO (Caldwell & Laney 2001)** criterion given `sunset_dalt_deg` (apparent
+/// refracted lower-limb Moon altitude at sunset/sunrise) and `sunset_daz_deg` (`|Az_m - Az_s|` at sunset/sunrise).
+pub fn evaluate_saao(sunset_dalt_deg: f64, sunset_daz_deg: f64) -> CriterionVerdict {
+    let (naked_thresh, optical_thresh) = saao_dalt_thresholds(sunset_daz_deg);
+    let category = if sunset_dalt_deg >= naked_thresh {
         VisibilityCategory::EasilyNakedEye
-    } else if arcv_deg >= optical_thresh {
+    } else if sunset_dalt_deg >= optical_thresh {
         VisibilityCategory::OpticalAidOnly
     } else {
         VisibilityCategory::NotVisible
@@ -105,7 +135,7 @@ pub fn evaluate_saao(arcv_deg: f64, daz_deg: f64) -> CriterionVerdict {
     CriterionVerdict {
         criterion: VisibilityCriterion::Saao,
         category,
-        metric: arcv_deg - naked_thresh,
+        metric: sunset_dalt_deg - naked_thresh,
     }
 }
 

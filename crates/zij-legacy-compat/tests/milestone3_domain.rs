@@ -47,6 +47,7 @@ fn tier1_prayer_times_match_results_out_cairo() {
     )
     .unwrap();
     let cfg = SalatConfig {
+        elevation_affects_rise_set: true,
         legacy_dip_formula: true,
         ..Default::default()
     };

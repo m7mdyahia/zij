@@ -67,11 +67,15 @@ pub struct CrescentVisibility {
     pub geocentric_width_arcmin: f64,
     pub geocentric_moon_alt_deg: f64,
     pub geocentric_moon_sd_arcmin: f64,
-    /// Sunset (or Sunrise for waning) metrics used by Neo-MABIMS (2021).
+    /// Sunset (or Sunrise for waning) metrics used by Neo-MABIMS (2021) & SAAO (Caldwell & Laney 2001).
     pub sunset_moon_alt_deg: f64,
     pub sunset_arcl_deg: f64,
+    pub sunset_dalt_deg: f64,
+    pub sunset_daz_deg: f64,
     pub geocentric_sunset_moon_alt_deg: f64,
     pub geocentric_sunset_arcl_deg: f64,
+    pub geocentric_sunset_dalt_deg: f64,
+    pub geocentric_sunset_daz_deg: f64,
     pub odeh: CriterionVerdict,
     pub yallop: CriterionVerdict,
     pub saao: CriterionVerdict,
@@ -245,16 +249,28 @@ pub fn compute_crescent_visibility(
     let geo_width_arcmin = geo_sd_arcmin * (1.0 - cos_psi_geo);
     let geo_moon_alt_deg = moon_geo_hz.altitude.to_degrees().0;
 
-    // Evaluate Sunset (or Sunrise for waning) Moon altitude & elongation for Neo-MABIMS (2021)
+    // Evaluate Sunset (or Sunrise for waning) Moon altitude, DALT (lower limb), DAZ & elongation
+    // for Neo-MABIMS (2021) and SAAO (Caldwell & Laney 2001).
     let sun_ev_eval_jd = sun_ev_jd.unwrap_or(best_jd_ut);
-    let (sunset_moon_alt_deg, sunset_arcl_deg, geo_sunset_moon_alt_deg, geo_sunset_arcl_deg) = {
+    let (
+        sunset_moon_alt_deg,
+        sunset_arcl_deg,
+        sunset_dalt_deg,
+        sunset_daz_deg,
+        geo_sunset_moon_alt_deg,
+        geo_sunset_arcl_deg,
+        geo_sunset_dalt_deg,
+        geo_sunset_daz_deg,
+    ) = {
         let inst_ss = TimeInstant::from_ut1(sun_ev_eval_jd, delta_t);
         let gast_ss = gast_iau2006(inst_ss.jd_ut1, inst_ss.jd_tt);
         let s_geo_ss = apparent_equatorial(ephemeris, BodyKind::Sun, inst_ss.jd_tt)?;
         let m_geo_ss = apparent_equatorial(ephemeris, BodyKind::Moon, inst_ss.jd_tt)?;
         let s_topo_ss = geocentric_to_topocentric_equatorial(s_geo_ss, gast_ss, observer);
         let m_topo_ss = geocentric_to_topocentric_equatorial(m_geo_ss, gast_ss, observer);
+        let s_topo_hz_ss = equatorial_to_horizontal(s_topo_ss, gast_ss, observer);
         let m_topo_hz_ss = equatorial_to_horizontal(m_topo_ss, gast_ss, observer);
+        let s_geo_hz_ss = equatorial_to_horizontal(s_geo_ss, gast_ss, observer);
         let m_geo_hz_ss = equatorial_to_horizontal(m_geo_ss, gast_ss, observer);
 
         let cos_psi_ss = (s_topo_ss.dec.0.sin() * m_topo_ss.dec.0.sin()
@@ -267,11 +283,40 @@ pub fn compute_crescent_visibility(
                 * m_geo_ss.dec.0.cos()
                 * (s_geo_ss.ra.0 - m_geo_ss.ra.0).cos())
         .clamp(-1.0, 1.0);
+
+        let ss_topo_sd_deg = moon_semi_diameter(m_topo_ss.distance_km).to_degrees().0;
+        let ss_geo_sd_deg = moon_semi_diameter(m_geo_ss.distance_km).to_degrees().0;
+        let ss_topo_app_alt_deg = refraction
+            .geometric_to_apparent(m_topo_hz_ss.altitude, observer)
+            .to_degrees()
+            .0;
+        let ss_geo_app_alt_deg = refraction
+            .geometric_to_apparent(m_geo_hz_ss.altitude, observer)
+            .to_degrees()
+            .0;
+
+        let mut ss_daz = (m_topo_hz_ss.azimuth.0 - s_topo_hz_ss.azimuth.0)
+            .to_degrees()
+            .abs();
+        if ss_daz > 180.0 {
+            ss_daz = 360.0 - ss_daz;
+        }
+        let mut ss_geo_daz = (m_geo_hz_ss.azimuth.0 - s_geo_hz_ss.azimuth.0)
+            .to_degrees()
+            .abs();
+        if ss_geo_daz > 180.0 {
+            ss_geo_daz = 360.0 - ss_geo_daz;
+        }
+
         (
             m_topo_hz_ss.altitude.to_degrees().0,
             cos_psi_ss.acos().to_degrees(),
+            ss_topo_app_alt_deg - ss_topo_sd_deg,
+            ss_daz,
             m_geo_hz_ss.altitude.to_degrees().0,
             cos_psi_geo_ss.acos().to_degrees(),
+            ss_geo_app_alt_deg - ss_geo_sd_deg,
+            ss_geo_daz,
         )
     };
 
@@ -327,7 +372,7 @@ pub fn compute_crescent_visibility(
                 (
                     evaluate_odeh(geo_arcv_deg, geo_width_arcmin),
                     evaluate_yallop(geo_arcv_deg, geo_width_arcmin),
-                    evaluate_saao(geo_arcv_deg, geo_daz_deg),
+                    evaluate_saao(geo_sunset_dalt_deg, geo_sunset_daz_deg),
                     evaluate_mabims(geo_sunset_moon_alt_deg, geo_sunset_arcl_deg),
                 )
             };
@@ -360,7 +405,7 @@ pub fn compute_crescent_visibility(
                 (
                     evaluate_odeh(geo_arcv_deg, geo_width_arcmin),
                     evaluate_yallop(geo_arcv_deg, geo_width_arcmin),
-                    evaluate_saao(geo_arcv_deg, geo_daz_deg),
+                    evaluate_saao(geo_sunset_dalt_deg, geo_sunset_daz_deg),
                     evaluate_mabims(geo_sunset_moon_alt_deg, geo_sunset_arcl_deg),
                 )
             };
@@ -368,7 +413,8 @@ pub fn compute_crescent_visibility(
                 evaluate_odeh(arcv_deg, width_arcmin),
                 // Yallop (1997) NAO TN 69: geocentric ARCV with topocentric width W'
                 evaluate_yallop(geo_arcv_deg, width_arcmin),
-                evaluate_saao(arcv_deg, daz_deg),
+                // SAAO (Caldwell & Laney 2001): apparent lower-limb DALT vs DAZ at Sunset/Sunrise
+                evaluate_saao(sunset_dalt_deg, sunset_daz_deg),
                 // Neo-MABIMS (2021): evaluated at Sunset
                 evaluate_mabims(sunset_moon_alt_deg, sunset_arcl_deg),
                 evaluate_umm_al_qura(g_age, lag),
@@ -409,8 +455,12 @@ pub fn compute_crescent_visibility(
         geocentric_moon_sd_arcmin: geo_sd_arcmin,
         sunset_moon_alt_deg,
         sunset_arcl_deg,
+        sunset_dalt_deg,
+        sunset_daz_deg,
         geocentric_sunset_moon_alt_deg: geo_sunset_moon_alt_deg,
         geocentric_sunset_arcl_deg: geo_sunset_arcl_deg,
+        geocentric_sunset_dalt_deg: geo_sunset_dalt_deg,
+        geocentric_sunset_daz_deg: geo_sunset_daz_deg,
         odeh,
         yallop,
         saao,
@@ -437,6 +487,20 @@ pub fn compute_crescent_visibility(
             .with_citation("Odeh-2004"),
         TraceStep::new("yallop_q", "Yallop Visibility Parameter q", yallop.metric, "unitless")
             .with_citation("Yallop-1997"),
+        TraceStep::new(
+            "saao_sunset_dalt_deg",
+            "Apparent Lower-Limb Moon Altitude (DALT) at Sunset/Sunrise",
+            sunset_dalt_deg,
+            "deg",
+        )
+        .with_citation("Caldwell-Laney-2001"),
+        TraceStep::new(
+            "saao_sunset_daz_deg",
+            "Relative Azimuth (DAZ) at Sunset/Sunrise",
+            sunset_daz_deg,
+            "deg",
+        )
+        .with_citation("Caldwell-Laney-2001"),
     ];
 
     Ok(ExplainableResult::new(result, prov).with_trace(trace))

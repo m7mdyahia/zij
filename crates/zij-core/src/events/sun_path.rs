@@ -12,12 +12,12 @@ use crate::events::rise_set::{
 use crate::events::solver::apparent_equatorial;
 use crate::frames::gast_iau2006;
 use crate::qiblah::{qiblah_bearing, qiblah_sun_times, KAABA_WGS84};
-use crate::refraction::{BennettSaemundssonRefraction, RefractionModel};
+use crate::refraction::{BennettSaemundssonRefraction, GeometricRefraction, RefractionModel};
 use crate::salat::{compute_prayer_times, format_hh_mm_ss, AsrMadhab, SalatConfig};
 use crate::time::{CalendarDate, DeltaTProvider, TimeInstant};
 use crate::topocentric::{equatorial_to_horizontal, geocentric_to_topocentric_equatorial};
 use crate::trace::{ExplainableResult, ModelProvenance, TraceStep};
-use crate::units::{Degrees, JulianDay, ObserverLocation};
+use crate::units::{Degrees, JulianDay, ObserverLocation, Radians};
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "parallel")]
@@ -176,8 +176,13 @@ pub fn compute_sun_path_3d(
     delta_t: &dyn DeltaTProvider,
     refraction: &dyn RefractionModel,
 ) -> Result<ExplainableResult<SunPath3DData>> {
-    // Fast Bennett refraction for dense visualization curves; full Hohenkerk-Sinclair for exact event markers
-    let fast_refr = BennettSaemundssonRefraction;
+    // Fast Bennett refraction for dense visualization curves unless caller selected Geometric (airless)
+    let is_airless = refraction.refraction_from_apparent(Radians(0.0), observer).0 == 0.0;
+    let curve_refr: &dyn RefractionModel = if is_airless {
+        &GeometricRefraction
+    } else {
+        &BennettSaemundssonRefraction
+    };
 
     // 1. Daily Sun curve (145 points, every 10 minutes across 00:00..=24:00)
     let day_curve = sample_day_curve(
@@ -187,7 +192,7 @@ pub fn compute_sun_path_3d(
         observer,
         ephemeris,
         delta_t,
-        &fast_refr,
+        curve_refr,
     )?;
 
     // 2. Optional Moon curve (97 points, every 15 minutes)
@@ -199,7 +204,7 @@ pub fn compute_sun_path_3d(
             observer,
             ephemeris,
             delta_t,
-            &fast_refr,
+            curve_refr,
         )?)
     } else {
         None
@@ -321,7 +326,7 @@ pub fn compute_sun_path_3d(
             observer,
             ephemeris,
             delta_t,
-            &fast_refr,
+            curve_refr,
         )?;
         let equinox = sample_day_curve(
             CalendarDate::new(year, 3, 20, 0.0)?,
@@ -330,7 +335,7 @@ pub fn compute_sun_path_3d(
             observer,
             ephemeris,
             delta_t,
-            &fast_refr,
+            curve_refr,
         )?;
         let winter_solstice = sample_day_curve(
             CalendarDate::new(year, 12, 21, 0.0)?,
@@ -339,7 +344,7 @@ pub fn compute_sun_path_3d(
             observer,
             ephemeris,
             delta_t,
-            &fast_refr,
+            curve_refr,
         )?;
 
         let jan1_jd0 =
@@ -358,7 +363,7 @@ pub fn compute_sun_path_3d(
                     observer,
                     ephemeris,
                     delta_t,
-                    &fast_refr,
+                    curve_refr,
                 ) {
                     points.push(pt);
                 }

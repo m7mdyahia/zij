@@ -21,6 +21,7 @@ import type {
   SunPath3DRequest,
   SystemLocationResponse,
   TelescopePointing,
+  UserPreferences,
 } from '../types/zij';
 
 export function isTauriRuntime(): boolean {
@@ -72,6 +73,7 @@ export async function fetchHilalWorldMap(req: {
   width: number;
   height: number;
   deltaTModel: string;
+  atmosphereEnabled?: boolean;
 }): Promise<FastWorldMapResponse> {
   requireTauri();
   return invoke<FastWorldMapResponse>('compute_hilal_world_map_cmd', { req });
@@ -273,4 +275,14 @@ export async function fetchDualMonthGrid(req: {
 }): Promise<DualMonthGrid> {
   requireTauri();
   return invoke<DualMonthGrid>('get_dual_month_grid_cmd', { req });
+}
+
+export async function loadDiskPreferences(): Promise<unknown | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<unknown | null>('load_preferences_cmd');
+}
+
+export async function saveDiskPreferences(prefs: UserPreferences): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string>('save_preferences_cmd', { prefs });
 }

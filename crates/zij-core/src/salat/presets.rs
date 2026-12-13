@@ -117,7 +117,7 @@ impl Default for SalatConfig {
                 reference_lat_deg: 48.0,
             },
             offsets: PrayerOffsets::default(),
-            elevation_affects_rise_set: true,
+            elevation_affects_rise_set: false,
             elevation_affects_twilight: false,
             legacy_dip_formula: false,
         }

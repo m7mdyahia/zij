@@ -15,14 +15,21 @@ import type {
   ExplainableResult,
   Locale,
   ObserverConfig,
+  SalatConventionId,
+  SalatPreferences,
+  SceneToggles,
   SkyPoint,
   SunPath3DData,
+  SunPathPreferences,
 } from '../types/zij';
 import { fetchSunPath3D } from '../services/zijBridge';
 import {
+  buildSalatConventionPatch,
+  getEffectiveSalatAngles,
+} from '../services/preferences';
+import {
   SunPathDomeCanvas,
   type CameraPreset,
-  type SceneToggles,
 } from '../components/sunpath/SunPathDomeCanvas';
 import { SunPath2DCharts } from '../components/sunpath/SunPath2DCharts';
 import { TraceDrawer } from '../components/TraceDrawer';
@@ -32,6 +39,10 @@ import { Num } from '../components/Num';
 interface SunPath3DViewProps {
   locale: Locale;
   observer: ObserverConfig;
+  salatPrefs: SalatPreferences;
+  onChangeSalatPrefs: (patch: Partial<SalatPreferences>) => void;
+  sunPathPrefs: SunPathPreferences;
+  onChangeSunPathPrefs: (patch: Partial<SunPathPreferences>) => void;
 }
 
 /** Smoothly interpolates (alt, az) along a sampled SkyPoint curve with 0°/360° azimuth wrap handling. */
@@ -88,7 +99,14 @@ function formatMinute(min: number): string {
   return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
 }
 
-export function SunPath3DView({ locale, observer }: SunPath3DViewProps) {
+export function SunPath3DView({
+  locale,
+  observer,
+  salatPrefs,
+  onChangeSalatPrefs,
+  sunPathPrefs,
+  onChangeSunPathPrefs,
+}: SunPath3DViewProps) {
   const isAr = locale === 'ar';
   const now = useMemo(() => new Date(), []);
 
@@ -99,27 +117,23 @@ export function SunPath3DView({ locale, observer }: SunPath3DViewProps) {
     return Math.max(1, Math.min(365, Math.floor(diff / 86_400_000)));
   });
   const [minuteOfDay, setMinuteOfDay] = useState(12 * 60); // 12:00 local default
-  const [asrMethod, setAsrMethod] = useState<'Standard' | 'Hanafi'>('Standard');
-  const [prayerPreset, setPrayerPreset] = useState('Egyptian');
-
-  const [toggles, setToggles] = useState<SceneToggles>({
-    annualBand: true,
-    analemmas: true,
-    belowHorizon: true,
-    prayerNodes: true,
-    qiblahAndAsrRings: true,
-    moonArc: false,
-    angleGuides: true,
-    massingBlock: false,
-  });
+  const {
+    convention: prayerPreset,
+    asrMadhab: asrMethod,
+    highLatitude,
+    customFajrAngleDeg,
+    customIshaAngleDeg,
+    elevationAffectsRiseSet,
+    offsets,
+  } = salatPrefs;
+  const effectiveAngles = getEffectiveSalatAngles(salatPrefs);
+  const { toggles, daytimeOnly, speedMult } = sunPathPrefs;
 
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('perspective');
   const [cameraPresetSeq, setCameraPresetSeq] = useState(0);
 
   // Animation states
   const [animateTime, setAnimateTime] = useState(false);
-  const [daytimeOnly, setDaytimeOnly] = useState(true);
-  const [speedMult, setSpeedMult] = useState<1 | 5 | 10 | 20>(5);
   const [animateYear, setAnimateYear] = useState(false);
 
   // Backend data & annual mesh cache
@@ -129,7 +143,7 @@ export function SunPath3DView({ locale, observer }: SunPath3DViewProps) {
 
   const dateObj = useMemo(() => doyToDate(year, dayOfYear), [year, dayOfYear]);
 
-  const annualCacheKey = `${year}:${observer.latitudeDeg.toFixed(4)}:${observer.longitudeDeg.toFixed(4)}:${observer.elevationM}:${observer.utcOffsetHours}:${observer.deltaTModel}`;
+  const annualCacheKey = `${year}:${observer.latitudeDeg.toFixed(4)}:${observer.longitudeDeg.toFixed(4)}:${observer.elevationM}:${observer.utcOffsetHours}:${observer.deltaTModel}:${observer.atmosphereEnabled ?? true}`;
 
   // Fetch from zij-core via Tauri IPC (reusing cached annual mesh when only day changes!)
   useEffect(() => {
@@ -145,6 +159,11 @@ export function SunPath3DView({ locale, observer }: SunPath3DViewProps) {
       observer,
       prayerPreset,
       asrMethod,
+      highLatitude,
+      customFajrAngleDeg,
+      customIshaAngleDeg,
+      elevationAffectsRiseSet,
+      offsets,
       includeAnnualMesh: needAnnual,
       includeMoonArc: toggles.moonArc,
     })
@@ -176,6 +195,11 @@ export function SunPath3DView({ locale, observer }: SunPath3DViewProps) {
     observer,
     prayerPreset,
     asrMethod,
+    highLatitude,
+    customFajrAngleDeg,
+    customIshaAngleDeg,
+    elevationAffectsRiseSet,
+    offsets,
     toggles.moonArc,
     annualCacheKey,
   ]);
@@ -406,14 +430,16 @@ export function SunPath3DView({ locale, observer }: SunPath3DViewProps) {
                     <input
                       type="checkbox"
                       checked={daytimeOnly}
-                      onChange={(e) => setDaytimeOnly(e.target.checked)}
+                      onChange={(e) => onChangeSunPathPrefs({ daytimeOnly: e.target.checked })}
                       className="accent-amber-400"
                     />
                     {isAr ? 'النهار فقط' : 'Daytime Only'}
                   </label>
                   <select
                     value={speedMult}
-                    onChange={(e) => setSpeedMult(Number(e.target.value) as 1 | 5 | 10 | 20)}
+                    onChange={(e) =>
+                      onChangeSunPathPrefs({ speedMult: Number(e.target.value) as 1 | 5 | 10 | 20 })
+                    }
                     className="bg-slate-950 border border-slate-700 rounded-lg px-1.5 py-0.5 text-[11px] text-slate-200"
                   >
                     <option value={1}>1×</option>
@@ -582,7 +608,9 @@ export function SunPath3DView({ locale, observer }: SunPath3DViewProps) {
                     type="checkbox"
                     checked={toggles[key]}
                     onChange={(e) =>
-                      setToggles((prev) => ({ ...prev, [key]: e.target.checked }))
+                      onChangeSunPathPrefs({
+                        toggles: { ...toggles, [key]: e.target.checked },
+                      })
                     }
                     className="accent-amber-400 cursor-pointer"
                   />
@@ -598,15 +626,25 @@ export function SunPath3DView({ locale, observer }: SunPath3DViewProps) {
                 </label>
                 <select
                   value={prayerPreset}
-                  onChange={(e) => setPrayerPreset(e.target.value)}
+                  onChange={(e) =>
+                    onChangeSalatPrefs(
+                      buildSalatConventionPatch(e.target.value as SalatConventionId, salatPrefs),
+                    )
+                  }
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200"
                 >
+                  <option value="AccurateTimesDefault">Default (18°/18°)</option>
                   <option value="Egyptian">Egyptian (19.5°/17.5°)</option>
-                  <option value="Mwl">MWL (18°/17°)</option>
+                  <option value="MWL">MWL (18°/17°)</option>
                   <option value="UmmAlQura">Umm al-Qura</option>
-                  <option value="Isna">ISNA (15°/15°)</option>
+                  <option value="ISNA">ISNA (15°/15°)</option>
                   <option value="Karachi">Karachi (18°/18°)</option>
-                  <option value="AccurateTimes">Accurate Times (18°/18°)</option>
+                  <option value="Diyanet">Diyanet (18°/17°)</option>
+                  <option value="Tehran">Tehran (17.7°/4.5°/14°)</option>
+                  <option value="Moonsighting">Moonsighting (18°/18°)</option>
+                  <option value="Custom">
+                    Custom ({effectiveAngles.fajrDeg}°/{effectiveAngles.ishaDeg}°)
+                  </option>
                 </select>
               </div>
               <div>
@@ -615,12 +653,62 @@ export function SunPath3DView({ locale, observer }: SunPath3DViewProps) {
                 </label>
                 <select
                   value={asrMethod}
-                  onChange={(e) => setAsrMethod(e.target.value as 'Standard' | 'Hanafi')}
+                  onChange={(e) =>
+                    onChangeSalatPrefs({ asrMadhab: e.target.value as 'Standard' | 'Hanafi' })
+                  }
                   className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200"
                 >
-                  <option value="Standard">{isAr ? 'الجمهور (1×)' : 'Shafiʿi (1× + s₀)'}</option>
-                  <option value="Hanafi">{isAr ? 'الحنفي (2×)' : 'Hanafi (2× + s₀)'}</option>
+                  <option value="Standard">{isAr ? 'الجمهور' : 'Shafiʿi'}</option>
+                  <option value="Hanafi">{isAr ? 'الحنفي' : 'Hanafi'}</option>
                 </select>
+              </div>
+              <div>
+                <label className="text-[11px] text-slate-400 block mb-1">
+                  {isAr ? 'زاوية الفجر (°)' : 'Fajr Angle (°)'}
+                </label>
+                <input
+                  type="number"
+                  dir="ltr"
+                  step={0.1}
+                  min={1}
+                  max={30}
+                  value={effectiveAngles.fajrDeg}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n) && n >= 1 && n <= 30) {
+                      onChangeSalatPrefs({
+                        convention: 'Custom',
+                        customFajrAngleDeg: Math.round(n * 100) / 100,
+                        customIshaAngleDeg: effectiveAngles.ishaDeg,
+                      });
+                    }
+                  }}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200 tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="text-[11px] text-slate-400 block mb-1">
+                  {isAr ? 'زاوية العشاء (°)' : 'Isha Angle (°)'}
+                </label>
+                <input
+                  type="number"
+                  dir="ltr"
+                  step={0.1}
+                  min={1}
+                  max={30}
+                  value={effectiveAngles.ishaDeg}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (Number.isFinite(n) && n >= 1 && n <= 30) {
+                      onChangeSalatPrefs({
+                        convention: 'Custom',
+                        customFajrAngleDeg: effectiveAngles.fajrDeg,
+                        customIshaAngleDeg: Math.round(n * 100) / 100,
+                      });
+                    }
+                  }}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200 tabular-nums"
+                />
               </div>
             </div>
 

@@ -51,7 +51,13 @@ jobs:
         working-directory: apps/desktop
         run: npm run build
 
+      - name: Build Windows installer (workflow_dispatch dry run — no release published)
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: apps/desktop
+        run: npm run tauri build
+
       - name: Build & publish Windows installer to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -67,9 +73,11 @@ jobs:
             ### Highlights
             - Pure-Rust fundamental astronomy engine (`zij-core`) with NASA JPL DE440s/DE421 SPK & IERS Bulletin A support
             - Live NASA JPL Horizons verification
+            - Hijri / Gregorian Calendar Converter comparing 5 methods (Tabular Approximate, Crescent Visibility, Unified Hijri Eastern/Western, Official Umm al-Qura) + dual calendar picker
+            - Interactive 3D Salat Sun & Stick-Shadow Simulator with per-prayer astronomical explanations and inline manual `Fajr°`/`Isha°`, minute offsets & Atmospheric Effect toggle
+            - Authentic Caldwell & Laney (2001) SAAO Table 1 crescent criterion (`DALT` vs. `DAZ` at sunset/sunrise) with direct paper PDF link + Odeh, Yallop, Neo-MABIMS, and Umm al-Qura
             - High-resolution 1° (`360×120`) parallel Crescent (*Hilal*) World Map with Natural Earth coastlines, interactive crosshair & click-to-inspect
-            - Live Explainable Criterion Breakdown & Geometric Diagrams (Odeh, Yallop, SAAO, MABIMS, Umm al-Qura)
-            - Prayer Times (*Salat*), Qiblah, Eclipses, Telescope Crescent Pointing, and Interactive 3D Sun Path
+            - Persistent user preferences across restarts (location, saved locations, active tab, language, prayer method & angles)
             - Bilingual English (LTR) & Arabic (RTL) with Explainable Astronomy Glossary & direct PDF links
           releaseDraft: false
           prerelease: false

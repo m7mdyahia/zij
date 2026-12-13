@@ -2,6 +2,7 @@ mod data_manager;
 mod hijri_cmd;
 mod horizons;
 mod location_cmd;
+mod preferences_cmd;
 mod sun_path_cmd;
 mod world_map_fast;
 
@@ -11,6 +12,7 @@ use hijri_cmd::{
 };
 use horizons::verify_vs_nasa_horizons;
 use location_cmd::{get_windows_location_cmd, open_location_settings_cmd};
+use preferences_cmd::{load_preferences_cmd, save_preferences_cmd};
 use sun_path_cmd::compute_sun_path_3d_cmd;
 use world_map_fast::compute_hilal_world_map_cmd;
 use serde::{Deserialize, Serialize};
@@ -26,7 +28,7 @@ use zij_core::frames::{
 };
 use zij_core::hilal::{compute_crescent_visibility, CrescentKind, CrescentVisibility};
 use zij_core::qiblah::{qiblah_bearing, qiblah_sun_times, KAABA_WGS84};
-use zij_core::refraction::{HohenkerkSinclairRefraction, RefractionModel};
+use zij_core::refraction::{GeometricRefraction, HohenkerkSinclairRefraction, RefractionModel};
 use zij_core::salat::high_lat::HighLatitudeMethod;
 use zij_core::salat::{
     compute_prayer_times, format_hh_mm, format_hh_mm_ss, AsrMadhab, PrayerOffsets, SalatConfig,
@@ -41,6 +43,10 @@ use zij_core::{
     AtmosphereParams, CityShiftMode, Degrees, ExplainableResult, JulianDay, Meters,
     ModelProvenance, ObserverLocation, Radians, TraceStep,
 };
+
+fn default_true() -> bool {
+    true
+}
 
 /// Shared observer DTO sent from the frontend on every calculation request.
 #[derive(Debug, Clone, Deserialize)]
@@ -59,6 +65,8 @@ pub struct ObserverDto {
     pub lapse_rate_k_per_m: f64,
     pub wavelength_um: f64,
     pub delta_t_model: Option<String>,
+    #[serde(default = "default_true")]
+    pub atmosphere_enabled: bool,
 }
 
 /// Resolves the UTC offset (in hours, including DST) for an IANA timezone on a civil date.
@@ -78,6 +86,14 @@ pub fn resolve_iana_offset_hours(tz_name: &str, year: i32, month: u8, day: u8) -
 }
 
 impl ObserverDto {
+    pub fn refraction_model(&self) -> &'static dyn RefractionModel {
+        if self.atmosphere_enabled {
+            &HohenkerkSinclairRefraction
+        } else {
+            &GeometricRefraction
+        }
+    }
+
     pub fn to_location(&self) -> Result<ObserverLocation, String> {
         self.to_location_with_offset(self.utc_offset_hours)
     }
@@ -190,13 +206,13 @@ async fn get_ephemeris_snapshot(
     let date = CalendarDate::new(req.year, req.month, req.day, req.hour_utc)
         .map_err(|e| e.to_string())?;
     let (eph, dt_provider) = state.snapshot_providers(req.observer.delta_t_model.as_deref());
+    let refr = req.observer.refraction_model();
 
     tokio::task::spawn_blocking(move || {
         let jd_utc = date.to_jd();
         let instant = TimeInstant::from_utc(jd_utc, dt_provider.as_ref());
         let legacy_dt_sec = EspenakMeeusDeltaT.delta_t(jd_utc).0;
 
-        let refr = HohenkerkSinclairRefraction;
         let jde = instant.jd_tt;
         let nut = nutation_iau2000b(jde);
         let true_eps = Radians(mean_obliquity_iau2006(jde).0 + nut.deps.0);
@@ -316,6 +332,37 @@ async fn get_ephemeris_snapshot(
 // 2. Islamic Prayer Times (Salat)
 // ---------------------------------------------------------------------------
 
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PrayerOffsetsDto {
+    #[serde(default)]
+    pub fajr_min: f64,
+    #[serde(default)]
+    pub shurooq_min: f64,
+    #[serde(default)]
+    pub dhuhr_min: f64,
+    #[serde(default)]
+    pub asr_min: f64,
+    #[serde(default)]
+    pub maghrib_min: f64,
+    #[serde(default)]
+    pub isha_min: f64,
+}
+
+impl PrayerOffsetsDto {
+    pub fn into_core(self) -> PrayerOffsets {
+        let clamp_min = |v: f64| if v.is_finite() { v.clamp(-60.0, 60.0) } else { 0.0 };
+        PrayerOffsets {
+            fajr_min: clamp_min(self.fajr_min),
+            shurooq_min: clamp_min(self.shurooq_min),
+            dhuhr_min: clamp_min(self.dhuhr_min),
+            asr_min: clamp_min(self.asr_min),
+            maghrib_min: clamp_min(self.maghrib_min),
+            isha_min: clamp_min(self.isha_min),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PrayerTimesRequest {
@@ -325,6 +372,14 @@ pub struct PrayerTimesRequest {
     pub convention: String,
     pub asr_madhab: String,
     pub high_latitude: String,
+    #[serde(default)]
+    pub custom_fajr_angle_deg: Option<f64>,
+    #[serde(default)]
+    pub custom_isha_angle_deg: Option<f64>,
+    #[serde(default)]
+    pub elevation_affects_rise_set: Option<bool>,
+    #[serde(default)]
+    pub offsets: Option<PrayerOffsetsDto>,
     pub observer: ObserverDto,
 }
 
@@ -401,12 +456,18 @@ async fn compute_prayer_times_cmd(
     let convention = match req.convention.as_str() {
         "Egyptian" => SalatConvention::Egyptian,
         "UmmAlQura" => SalatConvention::UmmAlQura,
-        "ISNA" => SalatConvention::Isna,
+        "ISNA" | "Isna" => SalatConvention::Isna,
         "Karachi" => SalatConvention::Karachi,
         "Diyanet" => SalatConvention::Diyanet,
         "Tehran" => SalatConvention::Tehran,
         "Moonsighting" => SalatConvention::Moonsighting,
-        "Custom" | "AccurateTimesDefault" => SalatConvention::AccurateTimesDefault,
+        "MWL" | "Mwl" => SalatConvention::Mwl,
+        "Custom" => SalatConvention::Custom {
+            fajr_angle_deg: req.custom_fajr_angle_deg.unwrap_or(18.0).clamp(1.0, 30.0),
+            isha_angle_deg: req.custom_isha_angle_deg.unwrap_or(18.0).clamp(1.0, 30.0),
+            isha_minutes_after_maghrib: None,
+        },
+        "AccurateTimesDefault" | "AccurateTimes" => SalatConvention::AccurateTimesDefault,
         _ => SalatConvention::Mwl,
     };
     let asr_madhab = match req.asr_madhab.as_str() {
@@ -422,27 +483,26 @@ async fn compute_prayer_times_cmd(
             reference_lat_deg: 48.0,
         },
     };
-
     let config = SalatConfig {
         convention,
         asr_madhab,
         high_latitude,
-        offsets: PrayerOffsets::default(),
-        elevation_affects_rise_set: true,
+        offsets: req.offsets.unwrap_or_default().into_core(),
+        elevation_affects_rise_set: req.elevation_affects_rise_set.unwrap_or(false),
         elevation_affects_twilight: false,
         legacy_dip_formula: false,
     };
 
     let (eph, dt_provider) = state.snapshot_providers(req.observer.delta_t_model.as_deref());
+    let refr = req.observer.refraction_model();
     tokio::task::spawn_blocking(move || {
-        let refr = HohenkerkSinclairRefraction;
         let res = compute_prayer_times(
             date,
             &observer,
             config,
             eph.as_ref(),
             dt_provider.as_ref(),
-            &refr,
+            refr,
         )
         .map_err(|e| e.to_string())?;
 
@@ -488,15 +548,15 @@ async fn compute_hilal_cmd(
         CrescentKind::WaningOldMorning
     };
     let (eph, dt_provider) = state.snapshot_providers(req.observer.delta_t_model.as_deref());
+    let refr = req.observer.refraction_model();
     tokio::task::spawn_blocking(move || {
-        let refr = HohenkerkSinclairRefraction;
         compute_crescent_visibility(
             date,
             kind,
             &observer,
             eph.as_ref(),
             dt_provider.as_ref(),
-            &refr,
+            refr,
         )
         .map_err(|e| e.to_string())
     })
@@ -604,20 +664,20 @@ async fn compute_telescope_crescent_cmd(
     } else {
         EpochMode::JNow
     };
-    let refraction_mode = if req.refraction_mode == "Airless" {
+    let refraction_mode = if !req.observer.atmosphere_enabled || req.refraction_mode == "Airless" {
         RefractionMode::Airless
     } else {
         RefractionMode::Refracted
     };
+    let refr = req.observer.refraction_model();
 
     tokio::task::spawn_blocking(move || {
         let instant = TimeInstant::from_utc(date.to_jd(), dt_provider.as_ref());
-        let refr = HohenkerkSinclairRefraction;
         compute_telescope_pointing(
             instant,
             &observer,
             eph.as_ref(),
-            &refr,
+            refr,
             refraction_mode,
             epoch_mode,
         )
@@ -667,15 +727,15 @@ async fn compute_solar_eclipse_cmd(
         .map_err(|e| e.to_string())?
         .to_jd();
     let (eph, dt_provider) = state.snapshot_providers(req.observer.delta_t_model.as_deref());
+    let refr = req.observer.refraction_model();
 
     tokio::task::spawn_blocking(move || {
-        let refr = HohenkerkSinclairRefraction;
         let res = compute_local_solar_eclipse(
             approx,
             &observer,
             eph.as_ref(),
             dt_provider.as_ref(),
-            &refr,
+            refr,
         )
         .map_err(|e| e.to_string())?;
 
@@ -806,7 +866,9 @@ pub fn run() {
             convert_gregorian_to_hijri_all_cmd,
             convert_hijri_to_gregorian_all_cmd,
             get_dual_month_grid_cmd,
-            resolve_timezone_offset_cmd
+            resolve_timezone_offset_cmd,
+            load_preferences_cmd,
+            save_preferences_cmd
         ])
         .run(tauri::generate_context!())
         .expect("error while running Zij desktop application");

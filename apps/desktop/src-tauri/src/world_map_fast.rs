@@ -18,9 +18,10 @@ use zij_core::events::solver::apparent_equatorial;
 use zij_core::frames::{equatorial_to_ecliptic, gast_iau2006, mean_obliquity_iau2006, EquatorialCoords};
 use zij_core::hilal::criteria::{
     evaluate_mabims, evaluate_odeh, evaluate_saao, evaluate_umm_al_qura, evaluate_yallop,
-    VisibilityCategory, VisibilityCriterion,
+    saao_dalt_thresholds, VisibilityCategory, VisibilityCriterion,
 };
 use zij_core::hilal::CrescentKind;
+use zij_core::refraction::{BennettSaemundssonRefraction, GeometricRefraction, RefractionModel};
 use zij_core::time::{CalendarDate, TimeInstant};
 use zij_core::topocentric::{
     equatorial_to_horizontal, geocentric_to_topocentric_equatorial, moon_semi_diameter,
@@ -38,6 +39,8 @@ pub struct FastWorldMapRequest {
     pub width: usize,
     pub height: usize,
     pub delta_t_model: Option<String>,
+    #[serde(default)]
+    pub atmosphere_enabled: Option<bool>,
 }
 
 /// Compact flat-array world map payload for fast IPC & smooth sub-pixel contour rendering.
@@ -172,11 +175,18 @@ fn find_event(
     jd_start: f64,
     is_moon: bool,
     is_set: bool,
+    atmosphere_enabled: bool,
 ) -> Option<f64> {
-    let target_alt = if is_moon {
-        (-34.0 / 60.0_f64).to_radians()
+    let target_alt = if atmosphere_enabled {
+        if is_moon {
+            (-34.0 / 60.0_f64).to_radians()
+        } else {
+            (-50.0 / 60.0_f64).to_radians()
+        }
+    } else if is_moon {
+        0.0
     } else {
-        (-50.0 / 60.0_f64).to_radians()
+        (-16.0 / 60.0_f64).to_radians()
     };
 
     let eval_f = |jd: f64| -> f64 {
@@ -304,6 +314,7 @@ pub async fn compute_hilal_world_map_cmd(
         let width = req.width.clamp(36, 360);
         let height = req.height.clamp(18, 120);
         let is_set = matches!(kind, CrescentKind::WaxingNewEvening);
+        let atmosphere_enabled = req.atmosphere_enabled.unwrap_or(true);
         let base_utc_midnight = date.to_jd().0;
 
         type MapRow = (Vec<u8>, Vec<f32>, Vec<f32>, Vec<f32>);
@@ -324,8 +335,10 @@ pub async fn compute_hilal_world_map_cmd(
                     let obs = ObserverLocation::new(lat, lon, 0.0, tz).unwrap();
                     let local_midnight_jd_ut = base_utc_midnight - tz / 24.0;
 
-                    let sun_ev = find_event(&table, &obs, local_midnight_jd_ut, false, is_set);
-                    let moon_ev = find_event(&table, &obs, local_midnight_jd_ut, true, is_set);
+                    let sun_ev =
+                        find_event(&table, &obs, local_midnight_jd_ut, false, is_set, atmosphere_enabled);
+                    let moon_ev =
+                        find_event(&table, &obs, local_midnight_jd_ut, true, is_set, atmosphere_enabled);
 
                     let (zone, metric, aux, feas) = match (sun_ev, moon_ev) {
                         (Some(s_jd), Some(m_jd)) => {
@@ -337,14 +350,35 @@ pub async fn compute_hilal_world_map_cmd(
                                 (conj_jd_ut - s_jd) * 1440.0
                             };
 
-                            // Sunset (or Sunrise) topocentric geometry for MABIMS & smooth topocentric conjunction sign
+                            // Sunset (or Sunrise) topocentric geometry for MABIMS & SAAO (Caldwell & Laney 2001)
                             let (gast_ss, sun_geo_ss, moon_geo_ss) = table.eval(s_jd);
                             let sun_topo_ss =
                                 geocentric_to_topocentric_equatorial(sun_geo_ss, gast_ss, &obs);
                             let moon_topo_ss =
                                 geocentric_to_topocentric_equatorial(moon_geo_ss, gast_ss, &obs);
+                            let sun_hz_ss = equatorial_to_horizontal(sun_topo_ss, gast_ss, &obs);
                             let moon_hz_ss = equatorial_to_horizontal(moon_topo_ss, gast_ss, &obs);
                             let sunset_moon_alt_deg = moon_hz_ss.altitude.to_degrees().0;
+                            let ss_app_moon_alt_deg = if atmosphere_enabled {
+                                BennettSaemundssonRefraction
+                                    .geometric_to_apparent(moon_hz_ss.altitude, &obs)
+                                    .to_degrees()
+                                    .0
+                            } else {
+                                GeometricRefraction
+                                    .geometric_to_apparent(moon_hz_ss.altitude, &obs)
+                                    .to_degrees()
+                                    .0
+                            };
+                            let ss_sd_deg =
+                                moon_semi_diameter(moon_topo_ss.distance_km).to_degrees().0;
+                            let sunset_dalt_deg = ss_app_moon_alt_deg - ss_sd_deg;
+                            let mut sunset_daz_deg = (moon_hz_ss.azimuth.0 - sun_hz_ss.azimuth.0)
+                                .to_degrees()
+                                .abs();
+                            if sunset_daz_deg > 180.0 {
+                                sunset_daz_deg = 360.0 - sunset_daz_deg;
+                            }
                             let cos_arcl_ss = (sun_topo_ss.dec.0.sin() * moon_topo_ss.dec.0.sin()
                                 + sun_topo_ss.dec.0.cos()
                                     * moon_topo_ss.dec.0.cos()
@@ -414,9 +448,9 @@ pub async fn compute_hilal_world_map_cmd(
                                     (v, v.metric)
                                 }
                                 VisibilityCriterion::Saao => {
-                                    let v = evaluate_saao(arcv, daz);
-                                    let opt_thresh = 5.11 - 0.0145 * daz * daz;
-                                    (v, arcv - opt_thresh)
+                                    let v = evaluate_saao(sunset_dalt_deg, sunset_daz_deg);
+                                    let (_, opt_thresh) = saao_dalt_thresholds(sunset_daz_deg);
+                                    (v, sunset_dalt_deg - opt_thresh)
                                 }
                                 VisibilityCriterion::Mabims => {
                                     // Neo-MABIMS (2021): evaluated at Sunset
@@ -536,8 +570,8 @@ mod tests {
                     let obs = ObserverLocation::new(lat, lon, 0.0, tz).unwrap();
                     let local_midnight = base_utc_midnight - tz / 24.0;
                     if let (Some(s_jd), Some(m_jd)) = (
-                        find_event(&table, &obs, local_midnight, false, true),
-                        find_event(&table, &obs, local_midnight, true, true),
+                        find_event(&table, &obs, local_midnight, false, true, true),
+                        find_event(&table, &obs, local_midnight, true, true, true),
                     ) {
                         let lag = m_jd - s_jd;
                         if lag > 0.0 && conj_jd_ut <= s_jd {

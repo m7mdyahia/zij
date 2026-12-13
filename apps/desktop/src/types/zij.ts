@@ -51,6 +51,7 @@ export interface ObserverConfig {
   lapseRateKPerM: number;
   wavelengthUm: number;
   deltaTModel: DeltaTModel;
+  atmosphereEnabled?: boolean;
 }
 
 export interface BodySummary {
@@ -112,6 +113,34 @@ export interface PrayerTimesResponse {
   highLatitudeFallbackApplied: boolean;
 }
 
+export interface PrayerOffsetsConfig {
+  fajrMin: number;
+  shurooqMin: number;
+  dhuhrMin: number;
+  asrMin: number;
+  maghribMin: number;
+  ishaMin: number;
+}
+
+export type SalatConventionId =
+  | 'AccurateTimesDefault'
+  | 'MWL'
+  | 'Egyptian'
+  | 'UmmAlQura'
+  | 'ISNA'
+  | 'Karachi'
+  | 'Diyanet'
+  | 'Tehran'
+  | 'Moonsighting'
+  | 'Custom';
+
+export type HighLatMethodId =
+  | 'NearestLatitudeMWL2009'
+  | 'MiddleOfNight'
+  | 'OneSeventh'
+  | 'AngleBased'
+  | 'None';
+
 export interface PrayerTimesRequest {
   year: number;
   month: number;
@@ -119,6 +148,10 @@ export interface PrayerTimesRequest {
   convention: string;
   asrMadhab: string;
   highLatitude: string;
+  customFajrAngleDeg?: number;
+  customIshaAngleDeg?: number;
+  elevationAffectsRiseSet?: boolean;
+  offsets?: PrayerOffsetsConfig;
   observer: ObserverConfig;
 }
 
@@ -134,7 +167,7 @@ export type VisibilityCategory =
 export interface CriterionVerdict {
   criterion: string;
   category: VisibilityCategory;
-  metric: number;
+  metric: number | null;
 }
 
 export interface CrescentVisibility {
@@ -165,8 +198,12 @@ export interface CrescentVisibility {
   geocentric_moon_sd_arcmin: number;
   sunset_moon_alt_deg: number;
   sunset_arcl_deg: number;
+  sunset_dalt_deg: number;
+  sunset_daz_deg: number;
   geocentric_sunset_moon_alt_deg: number;
   geocentric_sunset_arcl_deg: number;
+  geocentric_sunset_dalt_deg: number;
+  geocentric_sunset_daz_deg: number;
   odeh: CriterionVerdict;
   yallop: CriterionVerdict;
   saao: CriterionVerdict;
@@ -220,6 +257,7 @@ export interface LocalContact {
   jd_ut: number;
   sun_altitude_deg: number;
   sun_azimuth_deg: number;
+  is_above_horizon: boolean;
 }
 
 export interface LocalSolarEclipse {
@@ -359,6 +397,17 @@ export interface SunPath3DData {
   eotNoonMinutes: number;
 }
 
+export interface SceneToggles {
+  annualBand: boolean;
+  analemmas: boolean;
+  belowHorizon: boolean;
+  prayerNodes: boolean;
+  qiblahAndAsrRings: boolean;
+  moonArc: boolean;
+  angleGuides: boolean;
+  massingBlock: boolean;
+}
+
 export interface SunPath3DRequest {
   year: number;
   month: number;
@@ -366,6 +415,11 @@ export interface SunPath3DRequest {
   observer: ObserverConfig;
   prayerPreset?: string;
   asrMethod?: 'Standard' | 'Hanafi';
+  highLatitude?: string;
+  customFajrAngleDeg?: number;
+  customIshaAngleDeg?: number;
+  elevationAffectsRiseSet?: boolean;
+  offsets?: PrayerOffsetsConfig;
   includeAnnualMesh: boolean;
   includeMoonArc: boolean;
 }
@@ -439,4 +493,58 @@ export interface DualMonthGrid {
   hijriHeaderEn: string;
   hijriHeaderAr: string;
   days: DualCalendarDay[];
+}
+
+export interface SavedLocationEntry {
+  id: string;
+  observer: ObserverConfig;
+  updatedAtIso: string;
+}
+
+export interface SalatPreferences {
+  convention: SalatConventionId;
+  asrMadhab: 'Standard' | 'Hanafi';
+  highLatitude: HighLatMethodId;
+  customFajrAngleDeg: number;
+  customIshaAngleDeg: number;
+  elevationAffectsRiseSet: boolean;
+  offsets: PrayerOffsetsConfig;
+}
+
+export interface HilalPreferences {
+  criterion: string;
+  waxing: boolean;
+  frame: 'topocentric' | 'geocentric';
+}
+
+export interface HijriPreferences {
+  calendarMethod: HijriCalendarMethod;
+}
+
+export interface SunPathPreferences {
+  toggles: SceneToggles;
+  daytimeOnly: boolean;
+  speedMult: 1 | 5 | 10 | 20;
+}
+
+export interface TelescopePreferences {
+  epoch: 'JNow' | 'J2000';
+  refraction: 'Refracted' | 'Airless';
+  flipH: boolean;
+  flipV: boolean;
+  eclipseKind: 'solar' | 'lunar';
+}
+
+export interface UserPreferences {
+  version: 1;
+  locale: Locale;
+  activeSection: NavSection;
+  ephemPromptDismissed: boolean;
+  observer: ObserverConfig;
+  savedLocations: SavedLocationEntry[];
+  salat: SalatPreferences;
+  hilal: HilalPreferences;
+  hijri: HijriPreferences;
+  sunPath: SunPathPreferences;
+  telescope: TelescopePreferences;
 }

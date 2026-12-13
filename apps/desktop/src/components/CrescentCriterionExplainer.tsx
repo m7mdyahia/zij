@@ -40,12 +40,31 @@ function yallopArcvRef(w: number): number {
   return 11.8371 - 6.3226 * w + 0.7319 * w * w - 0.1018 * w * w * w;
 }
 
+const SAAO_NAKED_DALT_TABLE: readonly number[] = [
+  8.19, 8.18, 8.16, 8.14, 8.10, 8.06, 8.02, 7.96, 7.91, 7.84, 7.77,
+  7.70, 7.62, 7.53, 7.44, 7.35, 7.26, 7.16, 7.05, 6.95, 6.84,
+  6.73, 6.61, 6.50, 6.38, 6.26, 6.15, 6.03, 5.91, 5.79, 5.67,
+  5.55, 5.43, 5.31, 5.19, 5.08, 4.96, 4.85, 4.74, 4.64, 4.53,
+  4.43, 4.33,
+];
+
 function saaoNaked(daz: number): number {
-  return 10.3 - 0.0157 * daz * daz;
+  const d = Math.abs(daz);
+  if (d <= 21.0) {
+    const scaled = d * 2.0;
+    const idx = Math.min(Math.floor(scaled), SAAO_NAKED_DALT_TABLE.length - 2);
+    const frac = scaled - idx;
+    return SAAO_NAKED_DALT_TABLE[idx] * (1 - frac) + SAAO_NAKED_DALT_TABLE[idx + 1] * frac;
+  }
+  return Math.max(2.0, 4.33 - 0.2 * (d - 21.0));
 }
 
 function saaoOptical(daz: number): number {
-  return 5.11 - 0.0145 * daz * daz;
+  return saaoNaked(daz) - 1.9;
+}
+
+function fmtNum(val: number | null | undefined, digits = 2): string {
+  return typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : '—';
 }
 
 function fmtLocalHours(h: number | null): string {
@@ -77,6 +96,8 @@ export function CrescentCriterionExplainer({
   const sd = isGeo ? data.geocentric_moon_sd_arcmin : data.moon_sd_arcmin;
   const sunsetMoonAlt = isGeo ? data.geocentric_sunset_moon_alt_deg : data.sunset_moon_alt_deg;
   const sunsetArcl = isGeo ? data.geocentric_sunset_arcl_deg : data.sunset_arcl_deg;
+  const sunsetDalt = isGeo ? data.geocentric_sunset_dalt_deg : data.sunset_dalt_deg;
+  const sunsetDaz = isGeo ? data.geocentric_sunset_daz_deg : data.sunset_daz_deg;
   const lag = data.lag_minutes;
   const age = isGeo ? data.moon_age_hours : (data.topocentric_moon_age_hours ?? data.moon_age_hours);
 
@@ -120,14 +141,14 @@ export function CrescentCriterionExplainer({
       : c === 'saao'
         ? {
             titleEn: 'SAAO (Caldwell & Laney 2001) Criterion',
-            titleAr: 'معيار مرصد جنوب أفريقيا (SAAO — 2001)',
+            titleAr: 'معيار مرصد جنوب أفريقيا (كالدويل ولاني — SAAO 2001)',
             descEn:
-              'Empirical South African Astronomical Observatory criterion comparing topocentric ARCV against quadratic thresholds of Relative Azimuth (DAZ): the farther the Moon is horizontally from the Sun’s twilight glow, the lower the ARCV needed.',
+              'Empirical South African Astronomical Observatory criterion (Caldwell & Laney 2001, Table 1) comparing apparent refracted lunar lower-limb altitude at sunset (DALT) against Relative Azimuth (DAZ = |Az☾ − Az☉|); optical aid shifts the curve downward by 1.90°.',
             descAr:
-              'معيار تجريبي من مرصد جنوب أفريقيا يقارن قوس الرؤية (ARCV) بعتبة تربيعية تعتمد على فرق السمت (DAZ)؛ فكلما ابتعد القمر أفقياً عن وهج الشمس احتاج ارتفاعاً أقل للرؤية.',
+              'معيار تجريبي من مرصد جنوب أفريقيا (كالدويل ولاني 2001، الجدول 1) يقارن الارتفاع الظاهري للحافة السفلى للقمر عند الغروب بعد تصحيح الانكسار الجوي (DALT) بفرق السمت (DAZ)؛ ويخفض الرصد البصري العتبة بمقدار 1.90°.',
             pdfUrl: 'https://astronomycenter.net/pdf/saao_2001.pdf',
-            pdfLabelEn: 'SAAO (2001) PDF',
-            pdfLabelAr: 'ورقة SAAO PDF',
+            pdfLabelEn: 'Caldwell & Laney (2001) SAAO Paper (PDF)',
+            pdfLabelAr: 'بحث كالدويل ولاني (SAAO 2001) PDF',
           }
         : c === 'mabims'
           ? {
@@ -216,21 +237,21 @@ export function CrescentCriterionExplainer({
         ? [
             {
               zone: 'A',
-              range: 'ARCV ≥ 10.3 − 0.0157·DAZ²',
+              range: 'DALT ≥ DALT_naked(DAZ)',
               category: 'EasilyNakedEye',
-              en: 'Possible naked-eye sighting',
-              ar: 'ممكن الرؤية بالعين المجردة',
+              en: 'Possible naked-eye sighting (Table 1, 8.19° → 4.33°)',
+              ar: 'ممكن الرؤية بالعين المجردة (جدول 1: 8.19° ← 4.33°)',
             },
             {
               zone: 'B',
-              range: 'ARCV ≥ 5.11 − 0.0145·DAZ²',
+              range: 'DALT ≥ DALT_naked − 1.90°',
               category: 'OpticalAidOnly',
-              en: 'Improbable by naked eye; optical aid needed',
-              ar: 'مستبعد بالعين المجردة؛ يحتاج تلسكوباً',
+              en: 'Improbable by naked eye; optical aid may succeed',
+              ar: 'مستبعد بالعين المجردة؛ قد يُرى بالتلسكوب',
             },
             {
               zone: 'C',
-              range: 'ARCV < 5.11 − 0.0145·DAZ²',
+              range: 'DALT < DALT_naked − 1.90°',
               category: 'NotVisible',
               en: 'Not visible even with optical aid',
               ar: 'غير مرئي حتى بالتلسكوب',
@@ -325,8 +346,8 @@ export function CrescentCriterionExplainer({
   // Live equation terms for the selected place
   const odehMinVal = odehArcvMin(w);
   const yallopRefVal = yallopArcvRef(w);
-  const saaoNakedVal = saaoNaked(daz);
-  const saaoOptVal = saaoOptical(daz);
+  const saaoNakedVal = saaoNaked(sunsetDaz);
+  const saaoOptVal = saaoOptical(sunsetDaz);
 
   // Build SVG plot coordinates for the criterion curve (280 x 155 viewport)
   const plotW = 280;
@@ -358,10 +379,12 @@ export function CrescentCriterionExplainer({
   };
 
   // Current place dot on curve
-  const pointXVal = isWPlot ? w : isSaaoPlot ? daz : sunsetArcl;
-  const pointYVal = c === 'yallop' ? geoArcv : isWPlot || isSaaoPlot ? arcv : sunsetMoonAlt;
-  const dotX = toPlotX(pointXVal);
-  const dotY = toPlotY(pointYVal);
+  const pointXVal = isWPlot ? w : isSaaoPlot ? sunsetDaz : sunsetArcl;
+  const pointYVal = c === 'yallop' ? geoArcv : isWPlot ? arcv : isSaaoPlot ? sunsetDalt : sunsetMoonAlt;
+  const hasValidPlotPoint =
+    activeVerdict.category !== 'Unknown' && Number.isFinite(pointXVal) && Number.isFinite(pointYVal);
+  const dotX = toPlotX(Number.isFinite(pointXVal) ? pointXVal : 0);
+  const dotY = toPlotY(Number.isFinite(pointYVal) ? pointYVal : 0);
 
   // Horizon geometry diagram: zoomed-in auto-scaled right triangle so labels never overlap
   const geomW = 290;
@@ -440,8 +463,8 @@ export function CrescentCriterionExplainer({
                     ARCV_min(W) = −0.1018·W³ + 0.7319·W² − 6.3226·W + 7.1651
                   </div>
                   <div className="pt-1 border-t border-slate-800 text-emerald-300">
-                    V = {arcv.toFixed(2)}° − {odehMinVal.toFixed(2)}° ={' '}
-                    <span className="font-bold text-amber-300">{data.odeh.metric.toFixed(2)}°</span>
+                    V = {fmtNum(arcv)}° − {fmtNum(odehMinVal)}° ={' '}
+                    <span className="font-bold text-amber-300">{fmtNum(activeVerdict.metric)}°</span>
                   </div>
                 </>
               )}
@@ -452,17 +475,17 @@ export function CrescentCriterionExplainer({
                     ARCV_ref(W′) = 11.8371 − 6.3226·W′ + 0.7319·W′² − 0.1018·W′³
                   </div>
                   <div className="pt-1 border-t border-slate-800 text-emerald-300">
-                    q = ({geoArcv.toFixed(2)}° − {yallopRefVal.toFixed(2)}°) / 10 ={' '}
-                    <span className="font-bold text-amber-300">{activeVerdict.metric.toFixed(3)}</span>
+                    q = ({fmtNum(geoArcv)}° − {fmtNum(yallopRefVal)}°) / 10 ={' '}
+                    <span className="font-bold text-amber-300">{fmtNum(activeVerdict.metric, 3)}</span>
                   </div>
                 </>
               )}
               {c === 'saao' && (
                 <>
-                  <div>ARCV_naked = 10.3 − 0.0157·DAZ²  |  ARCV_opt = 5.11 − 0.0145·DAZ²</div>
+                  <div>DALT = h_app,☾(Sunset) − SD  |  DALT_opt(DAZ) = DALT_naked(DAZ) − 1.90°</div>
                   <div className="pt-1 border-t border-slate-800 text-emerald-300">
-                    ARCV = {arcv.toFixed(2)}° vs. Naked {saaoNakedVal.toFixed(2)}° / Optical {saaoOptVal.toFixed(2)}° (Δ ={' '}
-                    <span className="font-bold text-amber-300">{activeVerdict.metric.toFixed(2)}°</span>)
+                    DALT = {fmtNum(sunsetDalt)}° (DAZ {fmtNum(sunsetDaz)}°) vs. Naked {fmtNum(saaoNakedVal)}° / Opt {fmtNum(saaoOptVal)}° (Δ ={' '}
+                    <span className="font-bold text-amber-300">{fmtNum(activeVerdict.metric)}°</span>)
                   </div>
                 </>
               )}
@@ -470,8 +493,8 @@ export function CrescentCriterionExplainer({
                 <>
                   <div>Pass at Sunset ⇔ (Moon Alt ≥ 3.0°) AND (ARCL ≥ 6.4°)</div>
                   <div className="pt-1 border-t border-slate-800 text-emerald-300">
-                    Sunset Alt = {sunsetMoonAlt.toFixed(2)}° ({sunsetMoonAlt >= 3 ? '✓' : '✗'}) · Sunset ARCL = {sunsetArcl.toFixed(2)}° ({sunsetArcl >= 6.4 ? '✓' : '✗'}) · margin ={' '}
-                    <span className="font-bold text-amber-300">{activeVerdict.metric.toFixed(2)}°</span>
+                    Sunset Alt = {fmtNum(sunsetMoonAlt)}° ({sunsetMoonAlt >= 3 ? '✓' : '✗'}) · Sunset ARCL = {fmtNum(sunsetArcl)}° ({sunsetArcl >= 6.4 ? '✓' : '✗'}) · margin ={' '}
+                    <span className="font-bold text-amber-300">{fmtNum(activeVerdict.metric)}°</span>
                   </div>
                 </>
               )}
@@ -491,12 +514,16 @@ export function CrescentCriterionExplainer({
             {/* Coefficient / Variable Cards for Selected Place */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
               <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800/80">
-                <div className="text-sky-300 font-semibold font-mono">ARCV</div>
+                <div className="text-sky-300 font-semibold font-mono">
+                  {isSaaoPlot ? 'DALT (@Set)' : 'ARCV'}
+                </div>
                 <div className="font-mono text-sm text-slate-100 mt-0.5">
-                  <Num>{arcv.toFixed(2)}°</Num>
+                  <Num>{fmtNum(isSaaoPlot ? sunsetDalt : arcv)}°</Num>
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">
-                  {isEn ? 'Moon−Sun altitude' : 'قوس الرؤية'}
+                  {isSaaoPlot
+                    ? isEn ? 'Lower-limb alt @ Set' : 'الحافة السفلى عند الغروب'
+                    : isEn ? 'Moon−Sun altitude' : 'قوس الرؤية'}
                 </div>
               </div>
               <div className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800/80">
@@ -831,8 +858,8 @@ export function CrescentCriterionExplainer({
                     : `منحنى ${criterion}: قوس الرؤية مقابل السمك (W)`
                   : isSaaoPlot
                     ? isEn
-                      ? 'SAAO Curve: ARCV vs. DAZ'
-                      : 'منحنى SAAO: قوس الرؤية مقابل فرق السمت'
+                      ? 'SAAO (2001): Sunset DALT vs. DAZ'
+                      : 'منحنى SAAO (2001): ارتفاع الحافة السفلى مقابل فرق السمت'
                     : isEn
                       ? 'Threshold Plane: Alt vs. ARCL'
                       : 'مستوى العتبة: الارتفاع مقابل الاستطالة'}
@@ -970,26 +997,53 @@ export function CrescentCriterionExplainer({
                 )}
 
                 {/* Selected Place Live Crosshair Dot */}
-                <line
-                  x1={dotX}
-                  y1={padT}
-                  x2={dotX}
-                  y2={padT + innerH}
-                  stroke="rgba(251,191,36,0.35)"
-                  strokeWidth="0.9"
-                  strokeDasharray="2 2"
-                />
-                <line
-                  x1={padL}
-                  y1={dotY}
-                  x2={plotW - padR}
-                  y2={dotY}
-                  stroke="rgba(251,191,36,0.35)"
-                  strokeWidth="0.9"
-                  strokeDasharray="2 2"
-                />
-                <circle cx={dotX} cy={dotY} r="5.5" fill="#fbbf24" fillOpacity="0.25" />
-                <circle cx={dotX} cy={dotY} r="3" fill="#fbbf24" stroke="#020617" strokeWidth="1" />
+                {hasValidPlotPoint ? (
+                  <>
+                    <line
+                      x1={dotX}
+                      y1={padT}
+                      x2={dotX}
+                      y2={padT + innerH}
+                      stroke="rgba(251,191,36,0.35)"
+                      strokeWidth="0.9"
+                      strokeDasharray="2 2"
+                    />
+                    <line
+                      x1={padL}
+                      y1={dotY}
+                      x2={plotW - padR}
+                      y2={dotY}
+                      stroke="rgba(251,191,36,0.35)"
+                      strokeWidth="0.9"
+                      strokeDasharray="2 2"
+                    />
+                    <circle cx={dotX} cy={dotY} r="5.5" fill="#fbbf24" fillOpacity="0.25" />
+                    <circle cx={dotX} cy={dotY} r="3" fill="#fbbf24" stroke="#020617" strokeWidth="1" />
+                  </>
+                ) : (
+                  <g>
+                    <rect
+                      x={padL + 18}
+                      y={padT + innerH / 2 - 12}
+                      width={innerW - 36}
+                      height="24"
+                      rx="5"
+                      fill="rgba(15,23,42,0.9)"
+                      stroke="rgba(100,116,139,0.5)"
+                      strokeWidth="0.8"
+                    />
+                    <text
+                      x={padL + innerW / 2}
+                      y={padT + innerH / 2 + 3}
+                      fill="#94a3b8"
+                      fontSize="8.5"
+                      fontFamily="monospace"
+                      textAnchor="middle"
+                    >
+                      No Sunset/Moonset (Polar / Unknown)
+                    </text>
+                  </g>
+                )}
 
                 {/* X-axis label */}
                 <text
@@ -1003,7 +1057,7 @@ export function CrescentCriterionExplainer({
                   {isWPlot
                     ? 'Crescent Width W (arcmin): 0 → 1.5′'
                     : isSaaoPlot
-                      ? 'Relative Azimuth DAZ (deg): 0° → 22°'
+                      ? 'Sunset Relative Azimuth DAZ (deg): 0° → 22°'
                       : 'Elongation ARCL (deg): 0° → 14°'}
                 </text>
                 {/* Y-axis label */}
@@ -1016,7 +1070,7 @@ export function CrescentCriterionExplainer({
                   textAnchor="middle"
                   transform={`rotate(-90 10 ${padT + innerH / 2})`}
                 >
-                  {isWPlot || isSaaoPlot ? 'ARCV (°)' : 'Alt (°)'}
+                  {isWPlot ? 'ARCV (°)' : isSaaoPlot ? 'DALT (°)' : 'Alt (°)'}
                 </text>
               </svg>
             </div>
